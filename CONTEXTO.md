@@ -36,8 +36,8 @@ Este documento é a fonte da verdade.
 
 ### Os dois bugs que motivaram tudo
 
-O teste de campo no IFPB (26 pontos) mostrou que **nenhuma medição de rede jamais
-funcionou**: `SEM_WIFI` em 77% dos pontos, `ERRO_REDE` nos outros 23%, latência
+O teste de campo no IFPB (24 pontos) mostrou que **nenhuma medição de rede jamais
+funcionou**: `SEM_WIFI` em 83% dos pontos, `ERRO_REDE` nos outros 17%, latência
 preenchida em **zero** linhas. Eram dois bugs distintos.
 
 **1. HTTP em texto claro bloqueado.** `URL_TESTE` usa `http://`, o `targetSdk` é
@@ -52,7 +52,7 @@ indistinguível de queda de rede.
 
 **2. Identidade da rede redigida.** `WifiFonte` usava `wifiManager.connectionInfo`,
 deprecado desde o Android 12, que devolve BSSID redigido (`02:00:00:00:00:00`).
-O código tratava isso como "não conectado" — os 77%.
+O código tratava isso como "não conectado" — os 83%.
 
 Corrigido lendo `NetworkCapabilities.getTransportInfo()` com o callback registrado
 com **`FLAG_INCLUDE_LOCATION_INFO`**. É essa flag que impede a redação: sem ela o
@@ -617,31 +617,44 @@ cobertura alguma. Os filtros se combinam (E lógico): *Maria + 08h-09h + 1º and
 Registro do que cada ida ao campus mediu. É a evidência de que uma correção
 funcionou — sem a linha de base anterior, "melhorou" não é afirmação verificável.
 
-### #1 — 06/08/2026, 12:15 · v0.2.0 · 26 pontos
+### #1 — 06/08/2026 · v0.2.0 · 24 pontos
 
-Primeira ida ao campus. Arquivo `sniffer_rene_20260806_121524.csv`, 22 colunas
-(anterior à medição multi-AP).
+Primeira ida ao campus. Dados em
+[`dados/campo/campanha-01-20260806.csv`](dados/campo/campanha-01-20260806.csv),
+22 colunas (anterior à medição multi-AP).
+
+Cinco sessões curtas entre 09h34 e 12h08, cobrindo térreo (8 pontos), 1º andar
+(14) e escadas (2).
 
 | `resultado_teste` | Pontos | |
 |---|---|---|
-| `SEM_WIFI` | 20 (77%) | → CINZA |
-| `ERRO_REDE` | 6 (23%) | → VERMELHO |
+| `SEM_WIFI` | 20 (83%) | → CINZA |
+| `ERRO_REDE` | 4 (17%) | → VERMELHO |
 | latência preenchida | **0 linhas** | |
 
 **Nenhuma medição de rede funcionou.** Dois bugs simultâneos, ambos descritos em
 §1.1: cleartext HTTP bloqueado e identidade da rede redigida no Android 12+.
 
-Dado aproveitável apesar dos bugs: o celular **visitou 2 BSSIDs** enquanto ouvia
-**mediana de 7 APs por ponto** — fator ~3,5×, bem menor que o temido, e foi o que
-dimensionou a viabilidade da medição multi-AP. O app da época gravava só a
-*contagem* de APs, não quais nem se eram abertos; a lacuna foi fechada pelas 8
-colunas novas da v0.3.0.
+Dado aproveitável apesar dos bugs, e é o que dimensionou a medição multi-AP: o
+celular **visitou 1 BSSID** (`b0:48:7a:b7:ad:38`, rede `IFSPB-307`) enquanto ouvia
+**mediana de 7 APs por ponto** — nenhum ponto ouviu menos de 3, e alguns ouviram
+9. Fator **~7×** entre o que era audível e o que foi medido.
+
+O app da época gravava só a *contagem* de APs, não quais nem se eram abertos; a
+lacuna foi fechada pelas 8 colunas novas da v0.3.0.
+
+> O arquivo exportado do aparelho continha ainda 2 pontos de um teste doméstico da
+> noite anterior, em outra rede e outro endereço. Foram removidos: não são campanha
+> de campo, e é a diferença entre "26 pontos, 77% `SEM_WIFI`, 2 BSSIDs" — os
+> números que circularam antes — e os corretos acima. O CSV versionado é o do
+> campus, e serve também de fixture de retrocompatibilidade de 22 colunas para o
+> dashboard.
 
 ### #2 — a realizar · v0.3.0
 
 O que precisa ser conferido no CSV, em ordem de importância:
 
-1. `wifi_conectado=true` na maioria dos pontos → os 77% de `SEM_WIFI` acabaram
+1. `wifi_conectado=true` na maioria dos pontos → os 83% de `SEM_WIFI` acabaram
 2. `latencia_ms` preenchida e `resultado_teste=OK` → cleartext resolvido
 3. `redes_abertas` > 0 → a lacuna de dimensionamento fechou
 4. `bssid` distintos > 2 → as sugestões estão fazendo o celular circular
