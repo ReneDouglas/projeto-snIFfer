@@ -111,6 +111,48 @@ experiência, onde a latência foi de fato medida.
   atualizações. Desligar "Wi-Fi scan throttling" nas opções de desenvolvedor
   passa a ser recomendado (antes era dispensável).
 
+### Dois limites conhecidos do desenho
+
+Nenhum dos dois é bug — são consequências de "ter internet é propriedade da rede"
+encontrando o tempo real da caminhada.
+
+**1. A camada alcançável é pessimista na borda de cada área nova.**
+
+Entre *ouvir* uma rede e *confirmar* que ela tem internet passam alguns segundos:
+o scan precisa detectá-la, a sugestão precisa ser registrada (janela de 20 s em
+`SugestorRedes`), o Android precisa decidir associar e só então o teste roda.
+Nesse intervalo a rede vale `NAO_TESTADA`, e a regra "redes abertas audíveis,
+nenhuma com internet" pinta **VERMELHO** — mesmo que a rede seja ótima.
+
+Os pontos já gravados **não são corrigidos depois**. O app não pode consertar
+isso: quando o veredito nasce, o aluno já andou.
+
+O dashboard pode. Como o veredito é propriedade da rede, um BSSID que recebeu
+`OK` em qualquer momento da caminhada vale para **todo ponto onde ele era
+audível** — e `redes_abertas_detalhe` já carrega exatamente essa lista por ponto.
+Hoje essa coluna é peso morto na web. É a correção natural se o dado de campo
+mostrar que a borda incomoda.
+
+**2. Coletar a partir de uma rede privada contamina a camada de experiência.**
+
+`WifiFonte.ler()` mede o que estiver associado, sem distinguir aberta de fechada.
+Isso é proposital para a camada de experiência — mas uma caminhada feita na rede
+de servidores produz um mapa de cobertura excelente que **nenhum aluno alcança**.
+
+Há ainda um efeito de segunda ordem, pior: o Android não larga uma rede salva que
+está funcionando. As sugestões só cobrem redes abertas e dificilmente vencem uma
+rede salva com bom sinal, então a rotação não acontece — as abertas terminam a
+caminhada inteira em `NAO_TESTADA` e a camada alcançável sai vermelha onde havia
+rede boa.
+
+A camada alcançável em si não é contaminada: só redes abertas entram em
+`redesAbertas`, então a privada nunca alimenta a apuração. O veredito dela chega a
+ser gravado no cache, mas nunca é consultado — entrada morta, inofensiva.
+
+Mitigação: **começar sempre numa rede aberta**. O `ssid` está em toda linha do
+CSV, então dá para separar na análise depois — mas o dashboard não filtra por SSID
+hoje.
+
 ---
 
 ## 2. Stack (mobile)
@@ -567,3 +609,44 @@ Aplicado depois, ele apenas **esconde células já apuradas**. "Mostrar só o
 vermelho" vira o modo de caçar zona morta, e "só o cinza" mostra onde não há
 cobertura alguma. Os filtros se combinam (E lógico): *Maria + 08h-09h + 1º andar
 + só vermelho* é uma pergunta legítima.
+
+---
+
+## 12. Campanhas de campo
+
+Registro do que cada ida ao campus mediu. É a evidência de que uma correção
+funcionou — sem a linha de base anterior, "melhorou" não é afirmação verificável.
+
+### #1 — 06/08/2026, 12:15 · v0.2.0 · 26 pontos
+
+Primeira ida ao campus. Arquivo `sniffer_rene_20260806_121524.csv`, 22 colunas
+(anterior à medição multi-AP).
+
+| `resultado_teste` | Pontos | |
+|---|---|---|
+| `SEM_WIFI` | 20 (77%) | → CINZA |
+| `ERRO_REDE` | 6 (23%) | → VERMELHO |
+| latência preenchida | **0 linhas** | |
+
+**Nenhuma medição de rede funcionou.** Dois bugs simultâneos, ambos descritos em
+§1.1: cleartext HTTP bloqueado e identidade da rede redigida no Android 12+.
+
+Dado aproveitável apesar dos bugs: o celular **visitou 2 BSSIDs** enquanto ouvia
+**mediana de 7 APs por ponto** — fator ~3,5×, bem menor que o temido, e foi o que
+dimensionou a viabilidade da medição multi-AP. O app da época gravava só a
+*contagem* de APs, não quais nem se eram abertos; a lacuna foi fechada pelas 8
+colunas novas da v0.3.0.
+
+### #2 — a realizar · v0.3.0
+
+O que precisa ser conferido no CSV, em ordem de importância:
+
+1. `wifi_conectado=true` na maioria dos pontos → os 77% de `SEM_WIFI` acabaram
+2. `latencia_ms` preenchida e `resultado_teste=OK` → cleartext resolvido
+3. `redes_abertas` > 0 → a lacuna de dimensionamento fechou
+4. `bssid` distintos > 2 → as sugestões estão fazendo o celular circular
+5. `classificacao` ≠ `classificacao_alcancavel` em alguns pontos → **as duas
+   camadas divergem, que é o achado pedagógico do projeto**
+
+Os itens 1 e 2 validam correções; do 3 ao 5 validam a funcionalidade nova. Se 1 e
+2 falharem, os outros três não têm o que medir.
