@@ -1,0 +1,22 @@
+{
+  "name": "sniffer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Site survey Wi-Fi do IFPB Campus Cajazeiras: app Android coletor + dashboard web",
+  "workspaces": [
+    "web"
+  ],
+  "scripts": {
+    "apk:debug": "node scripts/apk.mjs debug",
+    "apk:release": "node scripts/apk.mjs release",
+    "apk:install": "node scripts/gradle.mjs installDebug",
+    "keystore": "node scripts/keystore.mjs",
+    "android:test": "node scripts/gradle.mjs testDebugUnitTest",
+    "android:clean": "node scripts/gradle.mjs clean",
+    "web:dev": "npm run dev --workspace web",
+    "web:build": "npm run build --workspace web"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

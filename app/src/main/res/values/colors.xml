@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Verde da identidade visual da Rede Federal de Educacao Profissional.
+      Guia "Institutos Federais, a cara do Brasil": R50 G160 B65, CMYK 75/0/100/15.
+    -->
+    <color name="verde_if">#2F9E41</color>
+
+    <!-- Fundo da abertura. Claro de proposito: a marca convive com um mapa cheio
+         de cor, e verde chapado brigaria com a legenda de qualidade. -->
+    <color name="fundo_abertura">#FAFAF7</color>
+    <color name="fundo_abertura_escuro">#12181B</color>
+
+    <color name="ic_launcher_background">#2F9E41</color>
+</resources>

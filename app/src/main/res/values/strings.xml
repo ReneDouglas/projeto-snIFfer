@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SnIFfer</string>
+    <string name="canal_coleta_nome">Coleta de sinal</string>
+    <string name="canal_coleta_descricao">Mantem a coleta ativa com a tela apagada</string>
+    <string name="notificacao_titulo">SnIFfer coletando</string>
+</resources>

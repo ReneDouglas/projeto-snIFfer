@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Desde o targetSdk 28 o Android bloqueia HTTP em texto claro por padrao. O teste
+  ativo usa http://connectivitycheck.gstatic.com/generate_204 de proposito: em
+  HTTPS um portal cativo nao consegue interceptar, e a falha vira um erro de SSL
+  indistinguivel de queda de rede. Em HTTP ele se denuncia com um 302 legivel.
+
+  A excecao vale SO para esse host. O resto do app continua proibido de trafegar
+  em texto claro.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">connectivitycheck.gstatic.com</domain>
+    </domain-config>
+</network-security-config>

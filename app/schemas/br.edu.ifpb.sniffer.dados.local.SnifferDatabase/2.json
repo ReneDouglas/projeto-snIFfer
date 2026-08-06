@@ -1,0 +1,196 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 2,
+    "identityHash": "b85e89af20f00944eef76baa214c8d96",
+    "entities": [
+      {
+        "tableName": "pontos",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `idAluno` TEXT NOT NULL, `idDispositivo` TEXT NOT NULL, `sessaoId` INTEGER NOT NULL, `timestampMillis` INTEGER NOT NULL, `dataLocal` TEXT NOT NULL, `hora` INTEGER NOT NULL, `latitude` REAL NOT NULL, `longitude` REAL NOT NULL, `precisaoM` REAL NOT NULL, `andar` TEXT NOT NULL, `wifiConectado` INTEGER NOT NULL, `ssid` TEXT, `bssid` TEXT, `rssi` INTEGER, `frequenciaMhz` INTEGER, `canal` INTEGER, `linkSpeedMbps` INTEGER, `melhorBssidVisivel` TEXT, `melhorRssiVisivel` INTEGER, `deltaSticky` INTEGER, `qtdApsVisiveis` INTEGER NOT NULL, `latenciaMs` INTEGER, `resultadoTeste` TEXT NOT NULL, `classificacao` TEXT NOT NULL, `exportado` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "idAluno",
+            "columnName": "idAluno",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "idDispositivo",
+            "columnName": "idDispositivo",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sessaoId",
+            "columnName": "sessaoId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "timestampMillis",
+            "columnName": "timestampMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dataLocal",
+            "columnName": "dataLocal",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "hora",
+            "columnName": "hora",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "latitude",
+            "columnName": "latitude",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "longitude",
+            "columnName": "longitude",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "precisaoM",
+            "columnName": "precisaoM",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "andar",
+            "columnName": "andar",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "wifiConectado",
+            "columnName": "wifiConectado",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ssid",
+            "columnName": "ssid",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "bssid",
+            "columnName": "bssid",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "rssi",
+            "columnName": "rssi",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "frequenciaMhz",
+            "columnName": "frequenciaMhz",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "canal",
+            "columnName": "canal",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "linkSpeedMbps",
+            "columnName": "linkSpeedMbps",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "melhorBssidVisivel",
+            "columnName": "melhorBssidVisivel",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "melhorRssiVisivel",
+            "columnName": "melhorRssiVisivel",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "deltaSticky",
+            "columnName": "deltaSticky",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "qtdApsVisiveis",
+            "columnName": "qtdApsVisiveis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "latenciaMs",
+            "columnName": "latenciaMs",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "resultadoTeste",
+            "columnName": "resultadoTeste",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "classificacao",
+            "columnName": "classificacao",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "exportado",
+            "columnName": "exportado",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_pontos_dataLocal_hora_andar",
+            "unique": false,
+            "columnNames": [
+              "dataLocal",
+              "hora",
+              "andar"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_pontos_dataLocal_hora_andar` ON `${TABLE_NAME}` (`dataLocal`, `hora`, `andar`)"
+          }
+        ],
+        "foreignKeys": []
+      }
+    ],
+    "views": [],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'b85e89af20f00944eef76baa214c8d96')"
+    ]
+  }
+}

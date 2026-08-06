@@ -1,0 +1,21 @@
+<!--
+  Icone transparente para o splash do sistema (Android 12+).
+
+  O sistema SEMPRE exibe um splash antes da Activity, e a duracao dele nao e do
+  app: e o tempo ate o primeiro quadro ser desenhado. Sem este recurso, ele usa o
+  icone do launcher, e o resultado sao DUAS marcas em sequencia (simbolo, depois
+  a palavra), com a primeira durando mais que a segunda em aparelho lento.
+
+  Deixando o icone transparente, o splash do sistema vira apenas o fundo, o mesmo
+  da TelaAbertura. O usuario percebe UMA tela: o fundo aparece e a marca se
+  escreve nele.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M0,0h108v108h-108z" />
+</vector>

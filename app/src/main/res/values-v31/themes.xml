@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      A partir do Android 12 o sistema exibe um splash proprio antes da Activity,
+      usando o icone do launcher. Nao da para colocar a marca "snIFfer" ali: o
+      icone e recortado num circulo, e uma palavra nao sobrevive a isso.
+
+      A saida e deixar este splash SILENCIOSO (mesmo fundo da TelaAbertura, com um
+      simbolo discreto) para que a marca entre logo em seguida, em Compose, sem o
+      usuario perceber a troca de tela.
+    -->
+    <style name="Theme.SnIFfer" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/fundo_abertura</item>
+        <item name="android:windowSplashScreenBackground">@color/fundo_abertura</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_vazio</item>
+    </style>
+</resources>

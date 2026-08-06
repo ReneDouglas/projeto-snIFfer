@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      windowBackground casa com o fundo da TelaAbertura em Compose. Sem isso, o
+      primeiro quadro antes do Compose subir pisca branco (ou preto) e a abertura
+      parece dar um salto.
+    -->
+    <style name="Theme.SnIFfer" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/fundo_abertura</item>
+    </style>
+</resources>

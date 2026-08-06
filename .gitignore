@@ -1,0 +1,27 @@
+*.iml
+.gradle/
+.kotlin/
+build/
+local.properties
+.idea/
+.DS_Store
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Permissoes locais do Claude Code -- especificas desta maquina
+.claude/settings.local.json
+
+# Assinatura do APK -- NUNCA versionar.
+# Quem tiver estes arquivos consegue publicar um APK que o Android aceita como
+# atualizacao legitima do SnIFfer.
+keystore/
+keystore.properties
+*.jks
+*.keystore
+
+# APKs gerados
+dist/
+
+# Node / monorepo
+node_modules/
