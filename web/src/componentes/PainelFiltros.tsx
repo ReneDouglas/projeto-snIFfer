@@ -36,10 +36,12 @@ export function PainelFiltros({
   filtros,
   opcoes,
   onMudar,
+  exibirAlunos = true,
 }: {
   filtros: Filtros
   opcoes: Opcoes
   onMudar: (f: Filtros) => void
+  exibirAlunos?: boolean
 }) {
   return (
     <div className="filtros">
@@ -81,20 +83,22 @@ export function PainelFiltros({
         ))}
       </Grupo>
 
-      <Grupo titulo="Aluno" vazio={opcoes.alunos.length === 0}>
-        {opcoes.alunos.map((aluno) => (
-          <label key={aluno} className="opcao">
-            <input
-              type="checkbox"
-              checked={marcado(filtros.alunos, aluno)}
-              onChange={() =>
-                onMudar({ ...filtros, alunos: alternar(filtros.alunos, aluno, opcoes.alunos) })
-              }
-            />
-            {aluno}
-          </label>
-        ))}
-      </Grupo>
+      {exibirAlunos && (
+        <Grupo titulo="Aluno" vazio={opcoes.alunos.length === 0}>
+          {opcoes.alunos.map((aluno) => (
+            <label key={aluno} className="opcao">
+              <input
+                type="checkbox"
+                checked={marcado(filtros.alunos, aluno)}
+                onChange={() =>
+                  onMudar({ ...filtros, alunos: alternar(filtros.alunos, aluno, opcoes.alunos) })
+                }
+              />
+              {aluno}
+            </label>
+          ))}
+        </Grupo>
+      )}
 
       <Grupo titulo="Faixa horária" vazio={opcoes.horas.length === 0}>
         {opcoes.horas.map((hora) => (

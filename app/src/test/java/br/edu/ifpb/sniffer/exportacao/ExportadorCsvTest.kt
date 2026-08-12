@@ -1,8 +1,10 @@
 package br.edu.ifpb.sniffer.exportacao
 
 import br.edu.ifpb.sniffer.dados.local.PontoColeta
+import br.edu.ifpb.sniffer.dados.local.RedeFaixa
 import br.edu.ifpb.sniffer.dados.modelo.Andar
 import br.edu.ifpb.sniffer.dados.modelo.Classificacao
+import br.edu.ifpb.sniffer.dados.modelo.EstadoValidacao
 import br.edu.ifpb.sniffer.dados.modelo.OrigemVeredito
 import br.edu.ifpb.sniffer.dados.modelo.ResultadoTeste
 import br.edu.ifpb.sniffer.dados.modelo.Veredito
@@ -71,8 +73,8 @@ class ExportadorCsvTest {
         )
     }
 
-    @Test fun `o cabecalho tem 30 colunas`() {
-        assertEquals(30, ExportadorCsv.CABECALHO.split(",").size)
+    @Test fun `o cabecalho tem 55 colunas`() {
+        assertEquals(55, ExportadorCsv.CABECALHO.split(",").size)
     }
 
     @Test fun `nao ha coluna repetida no cabecalho`() {
@@ -140,8 +142,7 @@ class ExportadorCsvTest {
         esperado.forEach { (coluna, valor) ->
             assertEquals("coluna $coluna", valor, porNome[coluna])
         }
-        // Só `timestamp` fica de fora: depende do fuso da máquina que roda o teste.
-        assertEquals(esperado.size + 1, porNome.size)
+        assertEquals(ExportadorCsv.CABECALHO.split(",").size, porNome.size)
     }
 
     @Test fun `classificacao alcancavel nula vira celula vazia`() {
@@ -171,6 +172,46 @@ class ExportadorCsvTest {
         assertEquals("", porNome["rssi"])
         assertEquals("", porNome["latencia_ms"])
         assertEquals("", porNome["melhor_aberta_rssi"])
+    }
+
+    @Test fun `linha de rede fica alinhada e nao se apresenta como ponto`() {
+        val rede = RedeFaixa(
+            idDispositivo = "disp-1",
+            dataLocal = "2026-08-10",
+            hora = 11,
+            andar = Andar.ANDAR_1,
+            bssid = "AA:BB:CC:DD:EE:FF",
+            ssid = "IFPB-INFO5",
+            ultimaSessaoId = 123,
+            primeiraObservacaoMillis = 1786359600000,
+            ultimaObservacaoMillis = 1786359660000,
+            melhorRssi = -49,
+            ultimoRssi = -55,
+            qtdObservacoes = 4,
+            primeiraLatitude = -6.89,
+            primeiraLongitude = -38.54,
+            ultimaLatitude = -6.891,
+            ultimaLongitude = -38.541,
+            ultimaPrecisaoM = 8f,
+            qtdOk = 1,
+            qtdLatencias = 1,
+            somaLatenciasMs = 40,
+            ultimaLatenciaMs = 40,
+            ultimoResultado = ResultadoTeste.OK,
+            ultimoTesteMillis = 1786359660000,
+            estadoValidacao = EstadoValidacao.TESTADA,
+            ultimaTentativaMillis = 1786359640000
+        )
+        val porNome = ExportadorCsv.CABECALHO.split(",")
+            .zip(ExportadorCsv.linhaDe(rede, "Ana").split(","))
+            .toMap()
+
+        assertEquals(55, porNome.size)
+        assertEquals("REDE", porNome["tipo_registro"])
+        assertEquals("", porNome["classificacao"])
+        assertEquals("IFPB-INFO5", porNome["ssid"])
+        assertEquals("1", porNome["qtd_ok"])
+        assertEquals("TESTADA", porNome["estado_validacao"])
     }
 
     /** Divisor ciente de aspas, para conferir a contagem quando ha escape. */

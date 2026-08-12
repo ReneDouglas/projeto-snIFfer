@@ -3,6 +3,8 @@ package br.edu.ifpb.sniffer.coleta
 import br.edu.ifpb.sniffer.dados.modelo.OrigemVeredito
 import br.edu.ifpb.sniffer.dados.modelo.ResultadoTeste
 import br.edu.ifpb.sniffer.dados.modelo.Veredito
+import br.edu.ifpb.sniffer.dados.local.RedeFaixa
+import br.edu.ifpb.sniffer.dados.local.RepositorioRedes
 
 data class Consulta(val veredito: Veredito, val origem: OrigemVeredito)
 
@@ -44,7 +46,7 @@ class VeredictoRedes {
             ResultadoTeste.SEM_WIFI -> return
         }
 
-        bssid?.let { porBssid[it] = veredito }
+        bssid?.let { porBssid[RepositorioRedes.chaveBssid(it)] = veredito }
         // Uma rede conta como boa se QUALQUER AP dela entregou internet: um AP
         // ruim nao condena o SSID inteiro.
         ssid?.let { chave ->
@@ -55,9 +57,46 @@ class VeredictoRedes {
     }
 
     fun consultar(bssid: String?, ssid: String?): Consulta {
-        porBssid[bssid]?.let { return Consulta(it, OrigemVeredito.BSSID) }
+        bssid?.let { valor ->
+            porBssid[RepositorioRedes.chaveBssid(valor)]?.let {
+                return Consulta(it, OrigemVeredito.BSSID)
+            }
+        }
         porSsid[ssid]?.let { return Consulta(it, OrigemVeredito.SSID) }
         return Consulta(Veredito.NAO_TESTADA, OrigemVeredito.NENHUM)
+    }
+
+    /** Verdade somente quando este AP foi testado diretamente na hora atual. */
+    fun foiTestadaDiretamente(bssid: String): Boolean =
+        porBssid.containsKey(RepositorioRedes.chaveBssid(bssid))
+
+    /**
+     * Restaura os vereditos da data/hora local atual.
+     *
+     * O mesmo BSSID pode ter sido ouvido em mais de um pavimento. Para o AP,
+     * prevalece o teste mais recente; para o SSID, um unico sucesso confirmado
+     * basta, mantendo a mesma regra usada durante a coleta ao vivo.
+     */
+    fun restaurar(registros: List<RedeFaixa>) {
+        limpar()
+
+        registros.groupBy { RepositorioRedes.chaveBssid(it.bssid) }
+            .values
+            .mapNotNull { porAp ->
+                porAp.filter { it.ultimoResultado != null && it.ultimoTesteMillis != null }
+                    .maxByOrNull { it.ultimoTesteMillis ?: Long.MIN_VALUE }
+            }
+            .sortedBy { it.ultimoTesteMillis }
+            .forEach { registro ->
+                registrar(registro.bssid, registro.ssid, registro.ultimoResultado!!)
+            }
+
+        // O ultimo teste do AP pode ter falhado depois de um sucesso. O BSSID
+        // fica com o veredito mais recente, mas o SSID preserva a informacao de
+        // que ao menos um AP daquela rede ja entregou internet nesta hora.
+        registros.filter { it.qtdOk > 0 }.forEach { registro ->
+            porSsid[registro.ssid] = Veredito.OK
+        }
     }
 
     /**

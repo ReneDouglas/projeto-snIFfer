@@ -41,6 +41,16 @@ enum class OrigemVeredito {
     NENHUM
 }
 
+/** Progresso de uma rede na orientacao de validacao da hora atual. */
+enum class EstadoValidacao(val rotulo: String) {
+    NAO_TESTADA("Nao testada"),
+    AGUARDANDO("Aguardando conexao"),
+    TESTADA("Testada"),
+    SEM_INTERNET("Sem internet"),
+    SEM_ASSOCIACAO("Nao conectou"),
+    PULADA("Pulada")
+}
+
 /**
  * Pavimento, registrado manualmente: a altitude do GPS nao tem precisao para
  * distinguir andares.

@@ -1,0 +1,859 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RSSI, latência e identidade Wi-Fi | SnIFfer</title>
+  <style>
+    :root {
+      --bg: #07101d;
+      --panel: #0d1b2d;
+      --panel-2: #12243a;
+      --ink: #f1f6ff;
+      --muted: #9fb2cb;
+      --line: #29415e;
+      --signal: #4fe0b5;
+      --cyan: #59c7ff;
+      --amber: #ffb454;
+      --green: #49d17d;
+      --yellow: #ffd166;
+      --red: #ff6675;
+      --gray: #9aa6b2;
+      --radius: 18px;
+      --shadow: 0 24px 70px rgba(0, 0, 0, .35);
+      --ease: cubic-bezier(.2, .75, .2, 1);
+      --display: "Avenir Next", "Segoe UI", Arial, sans-serif;
+      --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      background:
+        radial-gradient(circle at 82% 14%, rgba(79, 224, 181, .12), transparent 28%),
+        radial-gradient(circle at 18% 84%, rgba(89, 199, 255, .10), transparent 25%),
+        var(--bg);
+      color: var(--ink);
+      font-family: var(--display);
+      overflow: hidden;
+    }
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px);
+      background-size: 32px 32px;
+      mask-image: linear-gradient(to bottom, black, transparent 90%);
+    }
+
+    button { font: inherit; }
+    button:focus-visible, [tabindex]:focus-visible, a:focus-visible {
+      outline: 3px solid var(--yellow);
+      outline-offset: 3px;
+    }
+    .skip-link {
+      position: fixed;
+      top: -80px;
+      left: 18px;
+      z-index: 100;
+      padding: .65rem 1rem;
+      border-radius: 0 0 10px 10px;
+      color: #06101b;
+      background: var(--yellow);
+      font-weight: 800;
+    }
+    .skip-link:focus { top: 0; }
+
+    .topbar {
+      height: 68px;
+      display: grid;
+      grid-template-columns: minmax(170px, .8fr) minmax(240px, 1.4fr) minmax(280px, .8fr);
+      align-items: center;
+      gap: 1rem;
+      padding: 0 22px;
+      border-bottom: 1px solid var(--line);
+      background: rgba(7, 16, 29, .88);
+      backdrop-filter: blur(16px);
+      position: relative;
+      z-index: 20;
+    }
+    .brand { display: flex; align-items: center; gap: .7rem; font-weight: 900; letter-spacing: -.02em; }
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      display: grid;
+      place-items: center;
+      border: 1px solid rgba(79,224,181,.45);
+      border-radius: 10px;
+      color: var(--signal);
+      background: rgba(79,224,181,.09);
+    }
+    .brand small { color: var(--muted); font: 600 .68rem var(--mono); display: block; letter-spacing: .08em; }
+    .progress-track { height: 5px; border-radius: 999px; background: #192a40; overflow: hidden; }
+    .progress-bar { height: 100%; width: 8.333%; border-radius: inherit; background: linear-gradient(90deg, var(--signal), var(--cyan)); transition: width .35s var(--ease); }
+    .top-actions { display: flex; justify-content: flex-end; gap: .45rem; }
+    .tool-button, .nav-button {
+      min-height: 42px;
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      color: var(--ink);
+      background: #102036;
+      cursor: pointer;
+      transition: transform .2s var(--ease), background .2s var(--ease), border-color .2s var(--ease);
+    }
+    .tool-button { padding: .55rem .8rem; font-size: .76rem; font-weight: 750; }
+    .tool-button:hover, .nav-button:hover { transform: translateY(-2px); background: #172d49; border-color: #416383; }
+    .tool-button[aria-pressed="true"] { color: #04130f; background: var(--signal); border-color: var(--signal); }
+
+    #main { height: calc(100dvh - 132px); position: relative; z-index: 1; }
+    .slide {
+      display: none;
+      height: 100%;
+      overflow-y: auto;
+      padding: clamp(24px, 3vw, 48px) clamp(26px, 5vw, 74px);
+      animation: slide-in .42s var(--ease) both;
+    }
+    .slide.active { display: block; }
+    .slide-inner { width: min(1320px, 100%); min-height: 100%; margin: 0 auto; display: flex; flex-direction: column; justify-content: center; }
+    @keyframes slide-in { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: translateY(0); } }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: .55rem;
+      width: fit-content;
+      margin-bottom: .7rem;
+      color: var(--signal);
+      font: 800 .72rem var(--mono);
+      text-transform: uppercase;
+      letter-spacing: .12em;
+    }
+    .eyebrow::before { content: ""; width: 34px; height: 2px; background: currentColor; }
+    h1, h2, h3, p { margin-top: 0; }
+    h1 { max-width: 1000px; margin-bottom: 1rem; font-size: clamp(2.7rem, 6vw, 6.5rem); line-height: .94; letter-spacing: -.065em; }
+    h2 { margin-bottom: .75rem; font-size: clamp(2.2rem, 4.4vw, 4.8rem); line-height: .98; letter-spacing: -.055em; }
+    h3 { margin-bottom: .45rem; font-size: 1rem; }
+    .lead { max-width: 780px; color: #c4d2e5; font-size: clamp(1rem, 1.55vw, 1.35rem); line-height: 1.55; }
+    .mono { font-family: var(--mono); }
+    .accent { color: var(--signal); }
+    .muted { color: var(--muted); }
+
+    .two-col { display: grid; grid-template-columns: minmax(0, 1fr) minmax(380px, .92fr); gap: clamp(1.25rem, 3vw, 3.5rem); align-items: center; }
+    .three-col { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+    .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; }
+    .card {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 1rem;
+      background: linear-gradient(145deg, rgba(18,36,58,.95), rgba(10,25,43,.95));
+      box-shadow: inset 0 1px rgba(255,255,255,.035);
+    }
+    .card p { margin: 0; color: var(--muted); font-size: .9rem; line-height: 1.48; }
+    .card strong { color: var(--ink); }
+    .metric { font: 900 clamp(2rem, 4vw, 4rem) var(--mono); letter-spacing: -.07em; }
+    .chip-row { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .8rem; }
+    .chip { padding: .38rem .65rem; border: 1px solid #35516f; border-radius: 999px; color: #c9d7e9; background: #102139; font: 700 .7rem var(--mono); }
+
+    .product-rail { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; margin-top: 1rem; }
+    .product-card {
+      position: relative;
+      border-radius: 14px;
+      padding: .8rem .9rem .8rem 3.1rem;
+      background: rgba(79,224,181,.075);
+      border: 1px solid rgba(79,224,181,.28);
+      color: #cfece3;
+      font-size: .82rem;
+      line-height: 1.45;
+    }
+    .product-card::before {
+      position: absolute;
+      left: .8rem;
+      top: .76rem;
+      display: grid;
+      place-items: center;
+      width: 1.8rem;
+      height: 1.8rem;
+      border-radius: 8px;
+      color: #06140f;
+      background: var(--signal);
+      font-weight: 900;
+    }
+    .product-card.sniffer::before { content: "S"; }
+    .product-card.why::before { content: "?"; background: var(--amber); }
+    .product-card b { display: block; color: var(--ink); font: 800 .66rem var(--mono); text-transform: uppercase; letter-spacing: .1em; margin-bottom: .15rem; }
+
+    .question {
+      display: flex;
+      gap: .65rem;
+      align-items: flex-start;
+      margin-top: 1rem;
+      padding: .8rem 1rem;
+      border-left: 4px solid var(--yellow);
+      border-radius: 4px 12px 12px 4px;
+      color: #ffe6a6;
+      background: rgba(255,209,102,.08);
+      font-size: .88rem;
+    }
+    .question b { font-family: var(--mono); white-space: nowrap; }
+
+    .hero-layout { display: grid; grid-template-columns: 1.2fr .8fr; gap: 2rem; align-items: center; }
+    .hero-tags { display: flex; flex-wrap: wrap; gap: .55rem; margin: 1.25rem 0 0; }
+    .hero-tag { border: 1px solid #34506f; border-radius: 10px; padding: .65rem .8rem; color: #b8c9df; background: rgba(15,33,55,.75); font: 700 .76rem var(--mono); }
+    .signal-orbit { min-height: 420px; position: relative; display: grid; place-items: center; }
+    .orbit { position: absolute; border: 1.5px solid rgba(79,224,181,.35); border-radius: 50%; animation: pulse 3.8s ease-in-out infinite; }
+    .orbit:nth-child(1) { width: 390px; height: 390px; }
+    .orbit:nth-child(2) { width: 280px; height: 280px; animation-delay: -.9s; }
+    .orbit:nth-child(3) { width: 170px; height: 170px; animation-delay: -1.8s; }
+    @keyframes pulse { 50% { transform: scale(1.035); opacity: .55; } }
+    .phone {
+      position: relative;
+      z-index: 2;
+      width: 144px;
+      height: 270px;
+      padding: 12px;
+      border: 3px solid #8aa2bf;
+      border-radius: 28px;
+      background: #07111f;
+      box-shadow: var(--shadow), 0 0 50px rgba(79,224,181,.15);
+    }
+    .phone::before { content: ""; display: block; width: 46px; height: 5px; margin: 0 auto 10px; border-radius: 99px; background: #31455f; }
+    .phone-screen { height: 225px; border-radius: 18px; overflow: hidden; background: #e7e3cc; position: relative; }
+    .mini-map { position: absolute; inset: 0; opacity: .8; background: linear-gradient(72deg, transparent 46%, #c4c8be 47% 54%, transparent 55%), linear-gradient(8deg, transparent 42%, #fff 43% 50%, transparent 51%); }
+    .paint { position: absolute; width: 42px; height: 42px; border-radius: 50%; background: rgba(73,209,125,.78); left: 48px; top: 92px; box-shadow: 28px 16px rgba(255,209,102,.82), 55px 27px rgba(255,102,117,.78); }
+    .status-pill { position: absolute; top: 10px; left: 10px; right: 10px; padding: 7px; border-radius: 10px; color: white; background: #112139; font: 700 7px var(--mono); }
+
+    .flow { display: grid; grid-template-columns: repeat(6, minmax(92px, 1fr)); gap: .55rem; align-items: stretch; margin-top: 1.3rem; }
+    .flow-step { position: relative; border: 1px solid var(--line); border-radius: 15px; padding: 1rem .7rem; text-align: center; background: #0d1d31; }
+    .flow-step:not(:last-child)::after { content: "›"; position: absolute; right: -.48rem; top: 50%; transform: translate(50%, -50%); z-index: 2; color: var(--signal); font-size: 1.65rem; }
+    .flow-icon { display: grid; place-items: center; width: 45px; height: 45px; margin: 0 auto .55rem; border-radius: 13px; color: var(--signal); background: rgba(79,224,181,.09); font: 900 1.2rem var(--mono); }
+    .flow-step b { display: block; font-size: .79rem; }
+    .flow-step small { display: block; margin-top: .25rem; color: var(--muted); font-size: .67rem; line-height: 1.35; }
+
+    .rssi-scale { position: relative; margin: 1.4rem 0 1rem; padding-top: 2.6rem; }
+    .rssi-bar { height: 42px; border-radius: 13px; background: linear-gradient(90deg, #384555 0 11%, var(--red) 20% 37%, var(--yellow) 48% 66%, var(--green) 76% 100%); box-shadow: inset 0 1px 8px rgba(0,0,0,.3); }
+    .rssi-mark { position: absolute; top: 0; transform: translateX(-50%); text-align: center; font: 800 .74rem var(--mono); color: #dbe8f8; }
+    .rssi-mark::after { content: ""; display: block; width: 2px; height: 48px; margin: .35rem auto 0; background: currentColor; opacity: .65; }
+    .rssi-mark.zero { left: 100%; transform: translateX(-100%); }
+    .rssi-rule { display: grid; grid-template-columns: repeat(3, 1fr); gap: .7rem; }
+    .range { border-radius: 13px; padding: .8rem; text-align: center; background: #102139; border: 1px solid var(--line); }
+    .range strong { display: block; font: 900 1.1rem var(--mono); }
+    .range small { color: var(--muted); }
+
+    .latency-stage { border: 1px solid var(--line); border-radius: 20px; padding: 1.2rem; background: #091729; overflow: hidden; }
+    .latency-line { display: grid; grid-template-columns: 88px 1fr 88px; align-items: center; gap: 1rem; }
+    .endpoint { min-height: 92px; display: grid; place-items: center; border: 1px solid #36516f; border-radius: 16px; color: var(--cyan); background: #102139; font-weight: 900; }
+    .packet-track { position: relative; height: 72px; }
+    .packet-track::before, .packet-track::after { content: ""; position: absolute; left: 0; right: 0; height: 2px; background: #395570; }
+    .packet-track::before { top: 20px; }
+    .packet-track::after { bottom: 20px; }
+    .packet { position: absolute; width: 18px; height: 18px; border-radius: 5px; background: var(--signal); box-shadow: 0 0 20px rgba(79,224,181,.5); }
+    .packet.go { top: 12px; animation: packet-go 2.2s linear infinite; }
+    .packet.back { bottom: 12px; background: var(--amber); animation: packet-back 2.2s linear infinite; }
+    @keyframes packet-go { from { left: 0; } to { left: calc(100% - 18px); } }
+    @keyframes packet-back { from { left: calc(100% - 18px); } to { left: 0; } }
+    .latency-zones { display: grid; grid-template-columns: 1fr 2fr 1fr; gap: .55rem; margin-top: 1rem; }
+    .latency-zone { padding: .65rem; border-radius: 10px; text-align: center; color: #07101d; font: 850 .77rem var(--mono); }
+
+    .network-name { display: flex; align-items: center; justify-content: space-between; gap: 1rem; border: 1px solid rgba(89,199,255,.35); border-radius: 16px; padding: 1rem; background: rgba(89,199,255,.07); }
+    .network-name .big { font: 900 clamp(1.5rem, 3vw, 2.8rem) var(--mono); color: var(--cyan); }
+    .ap-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: .65rem; margin-top: .8rem; }
+    .ap { position: relative; border: 1px solid var(--line); border-radius: 15px; padding: .85rem; background: #102139; }
+    .ap::before { content: ""; display: block; width: 13px; height: 13px; border-radius: 50%; margin-bottom: .55rem; background: var(--signal); box-shadow: 0 0 0 6px rgba(79,224,181,.09), 0 0 0 12px rgba(79,224,181,.04); }
+    .ap b { display: block; }
+    .ap code { display: block; margin-top: .35rem; color: var(--amber); font: 700 .68rem var(--mono); word-break: break-all; }
+
+    .roam-map { border: 1px solid var(--line); border-radius: 20px; padding: 1rem; background: #0a192a; }
+    .roam-map svg { width: 100%; height: auto; display: block; }
+    .roam-log { margin-top: .7rem; display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
+    .roam-log div { padding: .55rem; border-radius: 10px; background: #102139; color: var(--muted); font: 700 .68rem var(--mono); }
+    .roam-log b { color: var(--signal); }
+
+    .sticky-compare { display: grid; grid-template-columns: 1fr auto 1fr; gap: .8rem; align-items: center; }
+    .ap-reading { border: 1px solid var(--line); border-radius: 18px; padding: 1.1rem; background: #102139; }
+    .ap-reading.current { border-color: rgba(255,102,117,.55); }
+    .ap-reading.best { border-color: rgba(73,209,125,.55); }
+    .ap-reading .value { font: 900 clamp(2.2rem, 4.5vw, 4.6rem) var(--mono); letter-spacing: -.08em; }
+    .delta { text-align: center; }
+    .delta strong { display: block; color: var(--amber); font: 900 2.1rem var(--mono); }
+    .delta small { color: var(--muted); }
+
+    .matrix-wrap { overflow-x: auto; border-radius: 16px; border: 1px solid var(--line); }
+    .matrix { width: 100%; min-width: 680px; border-collapse: collapse; background: #0d1d31; }
+    .matrix th, .matrix td { padding: .75rem; border: 1px solid #29415e; text-align: center; }
+    .matrix th { color: #bdd0e6; background: #10243c; font-size: .73rem; }
+    .matrix th:first-child { text-align: left; }
+    .matrix td:first-child { text-align: left; font: 750 .78rem var(--mono); }
+    .quality { color: #06101b; font-weight: 900; }
+    .quality.green { background: var(--green); }
+    .quality.yellow { background: var(--yellow); }
+    .quality.red { background: var(--red); }
+    .quality.gray { background: var(--gray); }
+    .matrix-note { display: flex; gap: .7rem; margin-top: .7rem; color: var(--muted); font-size: .75rem; }
+
+    .reachable-flow { display: grid; grid-template-columns: 1fr 38px 1fr 38px 1fr; gap: .5rem; align-items: center; }
+    .decision { min-height: 140px; display: flex; flex-direction: column; justify-content: center; border: 1px solid var(--line); border-radius: 16px; padding: 1rem; background: #102139; }
+    .decision strong { display: block; margin-bottom: .3rem; }
+    .decision span { color: var(--muted); font-size: .8rem; line-height: 1.4; }
+    .arrow { color: var(--signal); text-align: center; font-size: 1.7rem; }
+    .reachable-colors { display: grid; grid-template-columns: repeat(4, 1fr); gap: .55rem; margin-top: .75rem; }
+    .reachable-color { padding: .65rem; border-radius: 10px; color: #07101d; font: 800 .7rem var(--mono); text-align: center; }
+
+    .route-visual { border: 1px solid var(--line); border-radius: 20px; padding: 1rem; background: #0a192a; }
+    .route-visual svg { width: 100%; height: auto; display: block; }
+    .cadence { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; margin-top: .8rem; }
+    .cadence .card { padding: .75rem; }
+    .cadence b { display: block; color: var(--signal); font: 900 1.15rem var(--mono); }
+
+    .vote-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: .7rem; }
+    .vote-cell { border: 1px solid var(--line); border-radius: 16px; padding: .85rem; background: #102139; }
+    .samples { display: flex; gap: .35rem; margin: .65rem 0; }
+    .sample { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; color: #08111e; font: 900 .67rem var(--mono); }
+    .result { padding: .5rem; border-radius: 8px; text-align: center; color: #07101d; font: 900 .72rem var(--mono); }
+
+    .challenge-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: .75rem; }
+    .challenge { border: 1px solid var(--line); border-radius: 17px; padding: .9rem; background: #102139; }
+    .challenge h3 { color: var(--cyan); }
+    .challenge ul { margin: .65rem 0; padding-left: 1.1rem; color: #c6d4e5; font: 700 .75rem/1.7 var(--mono); }
+    .reveal-button { width: 100%; min-height: 42px; border: 1px solid #416080; border-radius: 10px; color: var(--ink); background: #172c48; cursor: pointer; font-weight: 800; }
+    .answer { display: none; margin-top: .55rem; padding: .65rem; border-radius: 10px; color: #07101d; font-weight: 850; }
+    .challenge.revealed .answer { display: block; }
+    .summary-strip { display: grid; grid-template-columns: repeat(5, 1fr); gap: .5rem; margin-top: 1rem; }
+    .summary-strip div { border-top: 3px solid var(--signal); padding: .6rem .25rem; color: var(--muted); font-size: .7rem; }
+    .summary-strip b { display: block; color: var(--ink); font-size: .77rem; }
+
+    .teacher-notes {
+      display: none;
+      position: fixed;
+      z-index: 30;
+      top: 82px;
+      right: 18px;
+      width: min(360px, calc(100vw - 36px));
+      max-height: calc(100dvh - 162px);
+      overflow-y: auto;
+      border: 1px solid #547395;
+      border-radius: 16px;
+      padding: 1rem;
+      color: #dce8f7;
+      background: rgba(11,27,46,.97);
+      box-shadow: var(--shadow);
+    }
+    body.notes-open .slide.active .teacher-notes { display: block; }
+    .teacher-notes h3 { color: var(--amber); font: 850 .75rem var(--mono); text-transform: uppercase; letter-spacing: .1em; }
+    .teacher-notes p, .teacher-notes li { color: #bbcade; font-size: .78rem; line-height: 1.5; }
+    .teacher-notes ul { padding-left: 1.1rem; }
+
+    .bottombar {
+      height: 64px;
+      display: grid;
+      grid-template-columns: 140px 1fr auto 140px;
+      align-items: center;
+      gap: 1rem;
+      padding: 0 22px;
+      border-top: 1px solid var(--line);
+      background: rgba(7,16,29,.92);
+      position: relative;
+      z-index: 20;
+    }
+    .nav-button { padding: .55rem .85rem; font-size: .78rem; font-weight: 800; }
+    .nav-button:disabled { opacity: .35; cursor: not-allowed; transform: none; }
+    .dots { display: flex; justify-content: center; gap: .38rem; }
+    .dot { width: 28px; height: 6px; padding: 0; border: 0; border-radius: 99px; background: #263c57; cursor: pointer; transition: width .25s var(--ease), background .25s var(--ease); }
+    .dot.active { width: 48px; background: var(--signal); }
+    .slide-count { text-align: right; color: var(--muted); font: 750 .76rem var(--mono); }
+
+    body.overview { overflow-y: auto; }
+    body.overview #main { height: auto; padding: 24px; }
+    body.overview .slide { display: block; height: 310px; margin: 0 0 18px; padding: 22px; overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: #0a1728; cursor: pointer; }
+    body.overview .slide:hover { border-color: var(--signal); }
+    body.overview .slide-inner { transform: scale(.42); transform-origin: top left; width: 238%; min-height: 238%; justify-content: flex-start; pointer-events: none; }
+    body.overview #main { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 18px; }
+    body.overview .bottombar { display: none; }
+    body.overview .teacher-notes { display: none !important; }
+
+    @media (max-width: 980px) {
+      .topbar { grid-template-columns: 1fr auto; }
+      .progress-track { display: none; }
+      .two-col, .hero-layout { grid-template-columns: 1fr; }
+      .signal-orbit { min-height: 280px; }
+      .orbit:nth-child(1) { width: 270px; height: 270px; }
+      .orbit:nth-child(2) { width: 200px; height: 200px; }
+      .orbit:nth-child(3) { width: 130px; height: 130px; }
+      .phone { transform: scale(.8); }
+      .flow { grid-template-columns: repeat(3, 1fr); }
+      .flow-step:nth-child(3)::after { display: none; }
+      .three-col, .challenge-grid { grid-template-columns: 1fr; }
+      .ap-grid, .cards { grid-template-columns: 1fr 1fr; }
+      body.overview #main { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    }
+    @media (max-width: 640px) {
+      .topbar { height: 62px; padding: 0 12px; }
+      .brand span:last-child, .tool-button .label { display: none; }
+      #main { height: calc(100dvh - 122px); }
+      .slide { padding: 22px 16px; }
+      .product-rail, .rssi-rule, .latency-zones, .ap-grid, .sticky-compare, .reachable-colors, .cadence, .vote-grid, .summary-strip { grid-template-columns: 1fr; }
+      .sticky-compare .delta { padding: .4rem; }
+      .flow { grid-template-columns: repeat(2, 1fr); }
+      .flow-step:nth-child(2n)::after { display: none; }
+      .reachable-flow { grid-template-columns: 1fr; }
+      .reachable-flow .arrow { transform: rotate(90deg); }
+      .bottombar { grid-template-columns: 88px 1fr auto 88px; padding: 0 10px; }
+      .dots { display: none; }
+      body.overview #main { grid-template-columns: 1fr; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .001ms !important; }
+    }
+
+    @media print {
+      @page { size: A4 landscape; margin: 8mm; }
+      body { overflow: visible; color: #0c1b2d; background: white; }
+      body::before, .topbar, .bottombar, .skip-link { display: none !important; }
+      #main { height: auto; }
+      .slide, body.overview .slide {
+        display: block !important;
+        animation: none !important;
+        width: 100%;
+        height: 190mm;
+        page-break-after: always;
+        break-after: page;
+        overflow: hidden;
+        padding: 10mm;
+        color: #0c1b2d;
+        background: white;
+        border: 1px solid #c7d1dd;
+        border-radius: 0;
+      }
+      .slide-inner, body.overview .slide-inner { width: 100%; min-height: 100%; transform: none; }
+      .hero-layout { grid-template-columns: 1.2fr .8fr; }
+      .two-col { grid-template-columns: minmax(0, 1fr) minmax(380px, .92fr); }
+      .three-col, .challenge-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .flow { grid-template-columns: repeat(6, minmax(92px, 1fr)); }
+      .flow-step:nth-child(3)::after { display: block; }
+      .ap-grid { grid-template-columns: repeat(3, 1fr); }
+      h1, h2, h3, .card strong, .network-name .big { color: #0c1b2d; }
+      .lead, .muted, .card p, .decision span, .summary-strip div { color: #40536b; }
+      .card, .flow-step, .ap, .ap-reading, .decision, .vote-cell, .challenge, .latency-stage, .roam-map, .route-visual { color: #0c1b2d; background: #f4f7fa; border-color: #b8c5d3; box-shadow: none; }
+      .chip, .hero-tag { color: #20354d; background: #eef3f7; border-color: #b8c5d3; }
+      .product-card { color: #233b55; background: #eef8f4; border-color: #88c9b5; }
+      .product-card b { color: #0c1b2d; }
+      .question { color: #6c4b00; background: #fff7e3; border-color: #e6a52c; }
+      .matrix { background: white; }
+      .matrix th { color: white; background: #233b55; }
+      .matrix td:first-child { color: #0c1b2d; background: #eef3f7; }
+      .teacher-notes { display: block !important; position: static; grid-column: 1 / -1; width: 100%; max-height: none; margin-top: 5mm; color: #233b55; background: #fff7e8; border-color: #e2b665; box-shadow: none; }
+      .teacher-notes p, .teacher-notes li { color: #40536b; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Ir para o conteúdo</a>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">⌁</span>
+      <span>SnIFfer <small>LEITURA DE REDES WI-FI</small></span>
+    </div>
+    <div class="progress-track" aria-hidden="true"><div class="progress-bar" id="progressBar"></div></div>
+    <nav class="top-actions" aria-label="Ferramentas da apresentação">
+      <button class="tool-button" id="overviewButton" type="button" aria-pressed="false"><span aria-hidden="true">▦</span> <span class="label">Índice</span></button>
+      <button class="tool-button" id="notesButton" type="button" aria-pressed="false"><span aria-hidden="true">▤</span> <span class="label">Notas</span></button>
+      <button class="tool-button" id="printButton" type="button"><span aria-hidden="true">⇩</span> <span class="label">Imprimir</span></button>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="slide active" data-title="Sinais invisíveis" aria-labelledby="slide-1-title">
+      <div class="slide-inner hero-layout">
+        <div>
+          <div class="eyebrow">Aula de redes · SnIFfer</div>
+          <h1 id="slide-1-title">Sinais invisíveis.<br><span class="accent">Mapa visível.</span></h1>
+          <p class="lead">Seis ideias explicam como o celular transforma ondas de rádio e respostas da rede em um mapa de experiência Wi-Fi do campus.</p>
+          <div class="hero-tags" aria-label="Conceitos da aula">
+            <span class="hero-tag">RSSI</span><span class="hero-tag">LATÊNCIA</span><span class="hero-tag">SSID</span>
+            <span class="hero-tag">BSSID</span><span class="hero-tag">ROAMING</span><span class="hero-tag">CLASSIFICAÇÃO</span>
+          </div>
+          <div class="question"><b>PERGUNTA</b><span>O ícone do Wi-Fi cheio garante que a internet funciona bem?</span></div>
+        </div>
+        <div class="signal-orbit" role="img" aria-label="Celular no centro de três ondas de sinal Wi-Fi">
+          <span class="orbit"></span><span class="orbit"></span><span class="orbit"></span>
+          <div class="phone" aria-hidden="true"><div class="phone-screen"><div class="mini-map"></div><div class="paint"></div><div class="status-pill">−58 dBm &nbsp; 42 ms &nbsp; ● VERDE</div></div></div>
+        </div>
+        <aside class="teacher-notes"><h3>Notas do professor</h3><p>Comece pedindo respostas rápidas. Guarde as justificativas para revisitar no último slide.</p><ul><li>RSSI descreve a camada física.</li><li>Latência descreve a resposta da rede.</li><li>A classificação combina evidências diferentes.</li></ul></aside>
+      </div>
+    </section>
+
+    <section class="slide" data-title="Como nasce um ponto" aria-labelledby="slide-2-title">
+      <div class="slide-inner">
+        <div class="eyebrow">Do campus ao dashboard</div>
+        <h2 id="slide-2-title">Como nasce um ponto no mapa?</h2>
+        <p class="lead">O SnIFfer reúne posição, rádio e resposta da rede. Cada parte responde a uma pergunta diferente.</p>
+        <div class="flow" aria-label="Fluxo de dados do SnIFfer">
+          <div class="flow-step"><div class="flow-icon">1</div><b>GPS</b><small>Onde o aluno estava?</small></div>
+          <div class="flow-step"><div class="flow-icon">2</div><b>Wi-Fi</b><small>Qual AP e qual RSSI?</small></div>
+          <div class="flow-step"><div class="flow-icon">3</div><b>HTTP 204</b><small>A rede respondeu?</small></div>
+          <div class="flow-step"><div class="flow-icon">4</div><b>Regra</b><small>Qual cor representa o caso?</small></div>
+          <div class="flow-step"><div class="flow-icon">5</div><b>CSV</b><small>Como guardar a evidência?</small></div>
+          <div class="flow-step"><div class="flow-icon">6</div><b>Dashboard</b><small>O que a turma conclui?</small></div>
+        </div>
+        <div class="product-rail">
+          <div class="product-card sniffer"><b>No SnIFfer</b>O app mede a cada 4 s e grava um ponto quando o aparelho se desloca pelo menos 3 m.</div>
+          <div class="product-card why"><b>Por que importa</b>Uma cor sem posição, sinal ou resposta de rede não permite explicar o que ocorreu.</div>
+        </div>
+        <aside class="teacher-notes"><h3>Notas do professor</h3><p>Peça à turma para separar “medição” de “interpretação”. GPS, RSSI e latência são medições. Verde, amarelo, vermelho e cinza resultam de regras.</p></aside>
+      </div>
+    </section>
+
+    <section class="slide" data-title="RSSI" aria-labelledby="slide-3-title">
+      <div class="slide-inner two-col">
+        <div>
+          <div class="eyebrow">Camada física</div>
+          <h2 id="slide-3-title">RSSI mede como o sinal chega.</h2>
+          <p class="lead">O valor aparece em dBm e costuma ser negativo. Quanto mais perto de zero, mais forte é o sinal recebido pelo celular.</p>
+          <div class="rssi-scale" aria-label="Escala de RSSI de menos 100 a zero dBm">
+            <span class="rssi-mark" style="left:10%">−90</span><span class="rssi-mark" style="left:20%">−80</span>
+            <span class="rssi-mark" style="left:35%">−65</span><span class="rssi-mark" style="left:50%">−50</span><span class="rssi-mark zero">0 dBm</span>
+            <div class="rssi-bar"></div>
+          </div>
+          <div class="rssi-rule">
+            <div class="range"><strong style="color:var(--green)">≥ −65 dBm</strong><small>forte</small></div>
+            <div class="range"><strong style="color:var(--yellow)">−66 a −80</strong><small>fraco</small></div>
+            <div class="range"><strong style="color:var(--red)">&lt; −80 dBm</strong><small>muito fraco</small></div>
+          </div>
+        </div>
+        <div>
+          <div class="cards">
+            <div class="card"><div class="metric" style="color:var(--green)">−48</div><h3>Perto do AP</h3><p>Pouca atenuação. O rádio recebe energia suficiente.</p></div>
+            <div class="card"><div class="metric" style="color:var(--red)">−86</div><h3>Após obstáculos</h3><p>Distância, paredes, portas e interferência reduzem o sinal recebido.</p></div>
+          </div>
+          <div class="product-rail">
+            <div class="product-card sniffer"><b>No SnIFfer</b>O campo <span class="mono">rssi</span> alimenta a faixa de sinal e ajuda a detectar sticky client.</div>
+            <div class="product-card why"><b>Por que importa</b>O RSSI mostra cobertura de rádio. Ele não confirma que a rede entrega internet.</div>
+          </div>
+          <div class="question"><b>COMPARE</b><span>Qual é mais forte: −55 dBm ou −78 dBm? Explique sem usar “maior distância”.</span></div>
+        </div>
+        <aside class="teacher-notes"><h3>Notas do professor</h3><p>Evite chamar RSSI de “velocidade”. Ele representa potência recebida numa escala relativa em dBm.</p><p>Use a reta numérica: −55 fica mais perto de zero que −78.</p></aside>
+      </div>
+    </section>
+
+    <section class="slide" data-title="Latência" aria-labelledby="slide-4-title">
+      <div class="slide-inner two-col">
+        <div>
+          <div class="eyebrow">Camada de rede</div>
+          <h2 id="slide-4-title">Latência mede o tempo de resposta.</h2>
+          <p class="lead">O SnIFfer cronometra a ida de uma requisição pela rede Wi-Fi e a chegada da resposta. O resultado aparece em milissegundos.</p>
+          <div class="latency-stage">
+            <div class="latency-line">
+              <div class="endpoint">CELULAR</div>
+              <div class="packet-track" aria-label="Pacote indo e voltando"><span class="packet go"></span><span class="packet back"></span></div>
+              <div class="endpoint">204</div>
+            </div>
+            <div class="latency-zones">
+              <div class="latency-zone" style="background:var(--green)">&lt; 100 ms<br>boa</div>
+              <div class="latency-zone" style="background:var(--yellow)">100 a 400 ms<br>lenta</div>
+              <div class="latency-zone" style="background:var(--red)">&gt; 400 ms / falha<br>ruim</div>
+            </div>
+          </div>
+        </div>
+        <div>
+          <div class="card"><div class="metric" style="color:var(--cyan)">42 ms</div><h3>Resposta rápida</h3><p>Bom para interações, chamadas e navegação. Latência não é a quantidade de dados por segundo.</p></div>
+          <div class="product-rail">
+            <div class="product-card sniffer"><b>No SnIFfer</b>O app faz um GET HTTP que espera resposta 204, com limite de 2 s, usando a interface Wi-Fi.</div>
+            <div class="product-card why"><b>Por que importa</b>Sinal forte com timeout continua sendo uma experiência ruim e recebe vermelho.</div>
+          </div>
+          <div class="question"><b>DISCUTA</b><span>Um download pode ser rápido e ainda começar com atraso? Qual medida explica esse atraso?</span></div>
+        </div>
+        <aside class="teacher-notes"><h3>Notas do professor</h3><p>Diferencie latência de largura de banda. Uma estrada larga pode transportar muitos carros e ainda ter uma viagem demorada.</p><p>O endpoint 204 ajuda o app a detectar portal cativo: respostas 200, 302 ou 511 não contam como internet disponível.</p></aside>
+      </div>
+    </section>
+
+    <section class="slide" data-title="SSID e BSSID" aria-labelledby="slide-5-title">
+      <div class="slide-inner two-col">
+        <div>
+          <div class="eyebrow">Nome da rede × identidade do rádio</div>
+          <h2 id="slide-5-title">SSID agrupa. BSSID distingue.</h2>
+          <div class="network-name"><span><small class="mono muted">SSID · visível ao usuário</small><span class="big">IFPB-ALUNOS</span></span><span class="chip">1 REDE</span></div>
+          <div class="ap-grid" aria-label="Três pontos de acesso com o mesmo SSID">
+            <div class="ap"><b>AP · Bloco 2</b><code>00:1A:2B:3C:4D:01</code></div>
+            <div class="ap"><b>AP · Bloco 4</b><code>00:1A:2B:3C:4D:02</code></div>
+            <div class="ap"><b>AP · Biblioteca</b><code>00:1A:2B:3C:4D:03</code></div>
+          </div>
+        </div>
+        <div>
+          <div class="cards">
+            <div class="card"><h3>SSID</h3><p>Nome lógico anunciado pela rede. Vários APs podem compartilhar o mesmo SSID.</p></div>
+            <div class="card"><h3>BSSID</h3><p>Endereço que identifica a interface de um AP. Permite saber qual rádio atendeu o celular.</p></div>
+          </div>
+          <div class="product-rail">
+            <div class="product-card sniffer"><b>No SnIFfer</b><span class="mono">ssid</span> identifica a rede; <span class="mono">bssid</span> registra o AP conectado em cada ponto.</div>
+            <div class="product-card why"><b>Por que importa</b>Uma rede pode funcionar bem em um bloco e falhar em outro AP com o mesmo nome.</div>
+          </div>
+          <div class="question"><b>PERGUNTA</b><span>Ao caminhar entre blocos, o nome da rede pode ficar igual enquanto o BSSID muda?</span></div>
+        </div>
+        <aside class="teacher-notes"><h3>Notas do professor</h3><p>Compare o SSID ao nome de uma instituição e o BSSID à identificação de cada unidade física. A analogia ajuda, mas lembre que o BSSID identifica a interface de rádio.</p></aside>
+      </div>
+    </section>
+
+    <section class="slide" data-title="Roaming" aria-labelledby="slide-6-title">
+      <div class="slide-inner two-col">
+        <div>
+          <div class="eyebrow">Movimento entre pontos de acesso</div>
+          <h2 id="slide-6-title">Roaming mantém o SSID e troca o BSSID.</h2>
+          <p class="lead">O celular avalia os APs disponíveis e decide quando abandonar um rádio para se associar a outro da mesma rede.</p>
+          <div class="roam-log">
+            <div><b>08:14:03</b><br>…:01 · −54 dBm</div><div><b>08:14:24</b><br>…:01 · −76 dBm</div><div><b>08:14:28</b><br>…:02 · −59 dBm</div>
+          </div>
+        </div>
+        <div>
+          <div class="roam-map">
+            <svg viewBox="0 0 640 310" role="img" aria-labelledby="roam-title roam-desc">
+              <title id="roam-title">Caminhada entre três pontos de acesso</title><desc id="roam-desc">Uma rota atravessa áreas de cobertura de três APs que anunciam o mesmo SSID.</desc>
+              <rect x="16" y="22" width="608" height="264" rx="22" fill="#0d1e32" stroke="#29415e"/>
+              <g fill="none" stroke="#4fe0b5" opacity=".24"><circle cx="140" cy="146" r="100"/><circle cx="320" cy="146" r="100"/><circle cx="500" cy="146" r="100"/></g>
+              <g fill="#4fe0b5"><circle cx="140" cy="146" r="13"/><circle cx="320" cy="146" r="13"/><circle cx="500" cy="146" r="13"/></g>
+              <g fill="#d6e5f5" font-family="monospace" font-size="14" text-anchor="middle"><text x="140" y="185">BSSID …:01</text><text x="320" y="185">BSSID …:02</text><text x="500" y="185">BSSID …:03</text></g>
+              <path d="M62 238 C160 206 213 95 317 111 S472 245 584 82" fill="none" stroke="#ffb454" stroke-width="8" stroke-linecap="round" stroke-dasharray="1 17"/>
+              <g fill="#ffb454"><circle cx="115" cy="211" r="8"/><circle cx="302" cy="111" r="8"/><circle cx="523" cy="176" r="8"/></g>
+              <text x="320" y="55" fill="#59c7ff" font-family="monospace" font-size="15" text-anchor="middle">SSID: IFPB-ALUNOS</text>
+            </svg>
+          </div>
+          <div class="product-rail">
+            <div class="product-card sniffer"><b>No SnIFfer</b>O Android decide o roaming. O app observa cada troca e registra o novo BSSID.</div>
+            <div class="product-card why"><b>Por que importa</b>Cada troca permite avaliar outro AP e revela a experiência de um usuário em movimento.</div>
+          </div>
+        </div>
+        <aside class="teacher-notes"><h3>Notas do professor</h3><p>O ponto de acesso não “puxa” o cliente em muitos cenários. O aparelho escolhe quando trocar, influenciado pelo sistema, chipset e políticas da rede.</p></aside>
+      </div>
+    </section>
+
+    <section class="slide" data-title="Sticky client" aria-labelledby="slide-7-title">
+      <div class="slide-inner">
+        <div class="eyebrow">Quando o aparelho demora a trocar</div>
+        <h2 id="slide-7-title">Sticky client: há sinal melhor, mas o celular ficou “grudado”.</h2>
+        <div class="sticky-compare">
+          <div class="ap-reading current"><small class="mono muted">AP CONECTADO · …:01</small><div class="value" style="color:var(--red)">−78</div><p class="muted">O sinal caiu durante a caminhada.</p></div>
+          <div class="delta"><small>diferença</small><strong>17 dB</strong><small>acima do alerta de 10 dB</small></div>
+          <div class="ap-reading best"><small class="mono muted">MELHOR VIZINHO · …:02</small><div class="value" style="color:var(--green)">−61</div><p class="muted">Outro AP do mesmo SSID está mais forte.</p></div>
+        </div>
+        <div class="product-rail">
+          <div class="product-card sniffer"><b>No SnIFfer</b><span class="mono">delta_sticky = melhor_rssi_visivel − rssi</span>. O app alerta quando o delta supera 10 dB.</div>
+          <div class="product-card why"><b>Por que importa</b>A área pode ter boa cobertura. O problema pode estar na decisão de roaming do cliente.</div>
+        </div>
+        <div class="question"><b>DIAGNÓSTICO</b><span>Você instalaria outro AP nesse ponto ou investigaria primeiro o roaming? Qual dado sustenta sua escolha?</span></div>
+        <aside class="teacher-notes"><h3>Notas do professor</h3><p>Mostre que “sinal ruim no aparelho” não prova falta de cobertura. A presença de um vizinho 17 dB melhor muda o diagnóstico.</p></aside>
+      </div>
+    </section>
+
+    <section class="slide" data-title="Classificação Experiência" aria-labelledby="slide-8-title">
+      <div class="slide-inner">
+        <div class="eyebrow">Matriz completa</div>
+        <h2 id="slide-8-title">Camada Experiência: rádio + resposta da rede.</h2>
+        <p class="lead">A cor descreve o que a rede conectada entregou naquele lugar.</p>
+        <div class="matrix-wrap">
+          <table class="matrix" aria-label="Matriz de classificação da camada Experiência">
+            <thead><tr><th>RSSI do AP conectado</th><th>Boa · &lt; 100 ms</th><th>Lenta · 100 a 400 ms</th><th>Ruim · &gt; 400 ms ou falha</th></tr></thead>
+            <tbody>
+              <tr><td>Forte · ≥ −65 dBm</td><td class="quality green">VERDE</td><td class="quality yellow">AMARELO</td><td class="quality red">VERMELHO</td></tr>
+              <tr><td>Fraco · −66 a −80 dBm</td><td class="quality yellow">AMARELO</td><td class="quality yellow">AMARELO</td><td class="quality red">VERMELHO</td></tr>
+              <tr><td>Muito fraco · &lt; −80 dBm</td><td class="quality yellow">AMARELO</td><td class="quality red">VERMELHO</td><td class="quality red">VERMELHO</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="matrix-note"><span class="chip" style="background:var(--gray);color:#07101d">CINZA</span><span>Sem associação Wi-Fi ou sem RSSI válido. Timeout, portal cativo e erro de rede entram na coluna ruim.</span></div>
+        <div class="product-rail">
+          <div class="product-card sniffer"><b>No SnIFfer</b>O visor e a tinta do mapa usam esta matriz para a rede em que o celular está associado.</div>
+          <div class="product-card why"><b>Por que importa</b>A matriz evita concluir que “sinal cheio” significa “internet boa”.</div>
+        </div>
+        <aside class="teacher-notes"><h3>Notas do professor</h3><p>Explore as fronteiras: −65 ainda é forte; −66 entra em fraco. 99 ms é boa; 100 ms já entra em lenta; 400 ms ainda é lenta.</p></aside>
+      </div>
+    </section>
+
+    <section class="slide" data-title="Camada Alcançável" aria-labelledby="slide-9-title">
+      <div class="slide-inner two-col">
+        <div>
+          <div class="eyebrow">Matriz reduzida</div>
+          <h2 id="slide-9-title">Camada Alcançável: qual rede aberta poderia atender aqui?</h2>
+          <p class="lead">Para um AP ouvido, mas não conectado, o celular conhece o RSSI. Ele não mediu a latência naquele ponto.</p>
+          <div class="reachable-flow">
+            <div class="decision"><strong>1 · Ouviu rede aberta?</strong><span>O scan lista SSID, BSSID e RSSI dos APs audíveis.</span></div><div class="arrow">›</div>
+            <div class="decision"><strong>2 · Internet confirmada?</strong><span>BSSID é teste direto; outro AP do mesmo SSID é presunção identificada.</span></div><div class="arrow">›</div>
+            <div class="decision"><strong>3 · Qual o melhor RSSI?</strong><span>Entre as redes com internet, vence a mais forte.</span></div>
+          </div>
+        </div>
+        <div>
+          <div class="reachable-colors">
+            <div class="reachable-color" style="background:var(--green)">VERDE<br>internet + RSSI ≥ −65</div>
+            <div class="reachable-color" style="background:var(--yellow)">AMARELO<br>internet + RSSI &lt; −65</div>
+            <div class="reachable-color" style="background:var(--red)">VERMELHO<br>abertas sem internet confirmada</div>
+            <div class="reachable-color" style="background:var(--gray)">CINZA<br>nenhuma aberta audível</div>
+          </div>
+          <div class="product-rail">
+            <div class="product-card sniffer"><b>No SnIFfer</b>Os vereditos ficam salvos por data e hora, mesmo após parar a coleta ou voltar ao local.</div>
+            <div class="product-card why"><b>Por que importa</b>O app não inventa latência para uma rede à qual o celular não estava conectado.</div>
+          </div>
+          <div class="question"><b>COMPARE</b><span>Experiência vermelha e Alcançável verde: havia uma rede boa, mas o celular usou outra.</span></div>
+        </div>
+        <aside class="teacher-notes"><h3>Notas do professor</h3><p>A camada alcançável responde outra pergunta. Ela não substitui a camada experiência. Use divergências entre as duas como objeto de investigação.</p><p>O alerta surge após duas leituras fortes de uma rede ainda não testada. A fila tenta até três APs, por 20 s cada e no máximo 60 s. O Android pode não associar; isso não prova falta de internet.</p></aside>
+      </div>
+    </section>
+
+    <section class="slide" data-title="Do ponto ao mapa" aria-labelledby="slide-10-title">
+      <div class="slide-inner two-col">
+        <div>
+          <div class="eyebrow">Coleta georreferenciada</div>
+          <h2 id="slide-10-title">O aluno caminha. O mapa acumula evidências.</h2>
+          <div class="cadence">
+            <div class="card"><b>4 s</b><p>O app atualiza a leitura.</p></div>
+            <div class="card"><b>3 m</b><p>Deslocamento mínimo para gravar.</p></div>
+            <div class="card"><b>T / 1A / 2A / 3A / E</b><p>O aluno informa o pavimento.</p></div>
+          </div>
+          <div class="product-rail">
+            <div class="product-card sniffer"><b>No SnIFfer</b>Linhas PONTO guardam lugar, rede e cor; linhas REDE acumulam observações e testes de cada AP.</div>
+            <div class="product-card why"><b>Por que importa</b>A localização permite relacionar uma falha à área física; a precisão GPS mostra a incerteza.</div>
+          </div>
+        </div>
+        <div class="route-visual">
+          <svg viewBox="0 0 640 360" role="img" aria-labelledby="route-title route-desc">
+            <title id="route-title">Rota de coleta pintada por classificações</title><desc id="route-desc">Uma rota passa entre blocos e recebe pontos verdes, amarelos, vermelhos e cinzas.</desc>
+            <rect x="15" y="15" width="610" height="330" rx="22" fill="#e7e3cc"/>
+            <g fill="#c6c8bf" stroke="#8e948c"><rect x="70" y="55" width="85" height="215"/><rect x="205" y="42" width="82" height="240"/><rect x="360" y="63" width="82" height="215"/><rect x="492" y="48" width="76" height="238"/></g>
+            <path d="M46 308 C128 295 161 174 242 182 S350 306 420 245 S505 108 593 119" fill="none" stroke="#fff" stroke-width="26" stroke-linecap="round"/>
+            <g stroke="#fff" stroke-width="4"><circle cx="67" cy="300" r="16" fill="#49d17d"/><circle cx="133" cy="252" r="16" fill="#49d17d"/><circle cx="191" cy="190" r="16" fill="#ffd166"/><circle cx="257" cy="188" r="16" fill="#ffd166"/><circle cx="331" cy="260" r="16" fill="#ff6675"/><circle cx="414" cy="250" r="16" fill="#ff6675"/><circle cx="476" cy="164" r="16" fill="#9aa6b2"/><circle cx="550" cy="112" r="16" fill="#49d17d"/></g>
+            <text x="320" y="327" fill="#293948" font-family="monospace" font-size="14" text-anchor="middle">cada ponto = lugar + hora + pavimento + rede + resultado</text>
+          </svg>
+        </div>
+        <aside class="teacher-notes"><h3>Notas do professor</h3><p>O app desenha discos e liga pontos próximos da mesma sessão. A sessão mais recente vence no mesmo balde de data, hora e pavimento daquele aparelho.</p><p>Uma parada para validar rede não cria voto extra: somente linhas PONTO entram no mapa. Indoor, o GPS pode errar de 5 a 20 m; use o filtro de precisão.</p></aside>
+      </div>
+    </section>
+
+    <section class="slide" data-title="Do CSV ao consenso" aria-labelledby="slide-11-title">
+      <div class="slide-inner two-col">
+        <div>
+          <div class="eyebrow">Apuração coletiva</div>
+          <h2 id="slide-11-title">O dashboard combina medições em células de 3 m.</h2>
+          <p class="lead">Vários alunos podem medir o mesmo lugar. A maioria decide a cor; um empate escolhe o pior resultado entre os empatados.</p>
+          <div class="chip-row"><span class="chip">ALUNO</span><span class="chip">HORÁRIO</span><span class="chip">PAVIMENTO</span><span class="chip">PRECISÃO GPS</span><span class="chip">CAMADA</span></div>
+          <div class="product-rail">
+            <div class="product-card sniffer"><b>No SnIFfer</b>O navegador reúne os CSVs, corrige a camada Alcançável e consolida o estado dos APs sem enviar dados.</div>
+            <div class="product-card why"><b>Por que importa</b>Consenso reduz o peso de uma leitura isolada e torna divergências visíveis.</div>
+          </div>
+        </div>
+        <div class="vote-grid">
+          <div class="vote-cell"><h3>Maioria</h3><div class="samples"><span class="sample" style="background:var(--green)">A</span><span class="sample" style="background:var(--green)">B</span><span class="sample" style="background:var(--red)">C</span></div><div class="result" style="background:var(--green)">VERDE · 2×1</div></div>
+          <div class="vote-cell"><h3>Empate</h3><div class="samples"><span class="sample" style="background:var(--green)">A</span><span class="sample" style="background:var(--yellow)">B</span></div><div class="result" style="background:var(--yellow)">AMARELO · conservador</div></div>
+          <div class="vote-cell"><h3>Sem disputa</h3><div class="samples"><span class="sample" style="background:var(--red)">A</span></div><div class="result" style="background:var(--red)">1 AMOSTRA</div></div>
+        </div>
+        <aside class="teacher-notes"><h3>Notas do professor</h3><p>O filtro de qualidade atua após a votação. Aluno, horário, pavimento e precisão escolhem os pontos antes da votação e também recortam o relatório.</p><p>O relatório separa teste direto, presunção por SSID, não associação, falta de internet, intermitência e rede não testada. Uma célula com uma amostra mostra uma medição, não consenso.</p></aside>
+      </div>
+    </section>
+
+    <section class="slide" data-title="Desafio de leitura" aria-labelledby="slide-12-title">
+      <div class="slide-inner">
+        <div class="eyebrow">A turma decide</div>
+        <h2 id="slide-12-title">Classifique. Depois explique.</h2>
+        <div class="challenge-grid">
+          <article class="challenge"><h3>Caso A · Experiência</h3><ul><li>RSSI: −52 dBm</li><li>Latência: 42 ms</li><li>Resultado: OK</li></ul><button class="reveal-button" type="button" aria-expanded="false">Revelar resposta</button><div class="answer" style="background:var(--green)">VERDE · sinal forte e latência boa.</div></article>
+          <article class="challenge"><h3>Caso B · Experiência</h3><ul><li>RSSI: −58 dBm</li><li>Latência: sem resposta</li><li>Resultado: TIMEOUT</li></ul><button class="reveal-button" type="button" aria-expanded="false">Revelar resposta</button><div class="answer" style="background:var(--red)">VERMELHO · sinal forte não compensou a falha.</div></article>
+          <article class="challenge"><h3>Caso C · Alcançável</h3><ul><li>Rede aberta ouvida</li><li>RSSI: −74 dBm</li><li>Internet: confirmada</li></ul><button class="reveal-button" type="button" aria-expanded="false">Revelar resposta</button><div class="answer" style="background:var(--yellow)">AMARELO · há internet, mas o sinal não é forte.</div></article>
+        </div>
+        <div class="summary-strip">
+          <div><b>RSSI</b>Como o sinal chega?</div><div><b>Latência</b>Quanto a resposta demora?</div><div><b>SSID/BSSID</b>Qual rede e qual AP?</div><div><b>Roaming</b>O cliente trocou de AP?</div><div><b>Classificação</b>Qual cor resume o caso?</div>
+        </div>
+        <div class="question"><b>SAÍDA</b><span>No dashboard, formule uma conclusão, cite a evidência e indique uma limitação da medição.</span></div>
+        <aside class="teacher-notes"><h3>Notas do professor</h3><p>Depois de revelar as respostas, volte à pergunta da capa. A turma deve explicar por que o ícone cheio não garante internet.</p><p>Feche com a estrutura: afirmação, evidência e incerteza.</p></aside>
+      </div>
+    </section>
+  </main>
+
+  <footer class="bottombar">
+    <button class="nav-button" id="prevButton" type="button" aria-label="Slide anterior">← Anterior</button>
+    <div class="dots" id="dots" aria-label="Navegação por slides"></div>
+    <div class="slide-count" id="slideCount" aria-live="polite">01 / 12</div>
+    <button class="nav-button" id="nextButton" type="button" aria-label="Próximo slide">Próximo →</button>
+  </footer>
+
+  <script>
+    (() => {
+      const slides = Array.from(document.querySelectorAll('.slide'))
+      const progressBar = document.getElementById('progressBar')
+      const slideCount = document.getElementById('slideCount')
+      const prevButton = document.getElementById('prevButton')
+      const nextButton = document.getElementById('nextButton')
+      const overviewButton = document.getElementById('overviewButton')
+      const notesButton = document.getElementById('notesButton')
+      const printButton = document.getElementById('printButton')
+      const dots = document.getElementById('dots')
+      let current = 0
+
+      const dotButtons = slides.map((slide, index) => {
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.className = 'dot'
+        button.setAttribute('aria-label', `Ir para o slide ${index + 1}: ${slide.dataset.title}`)
+        button.addEventListener('click', () => showSlide(index))
+        dots.appendChild(button)
+        slide.addEventListener('click', () => {
+          if (document.body.classList.contains('overview')) {
+            setOverview(false)
+            showSlide(index)
+          }
+        })
+        return button
+      })
+
+      function showSlide(index) {
+        current = Math.max(0, Math.min(index, slides.length - 1))
+        slides.forEach((slide, slideIndex) => slide.classList.toggle('active', slideIndex === current))
+        dotButtons.forEach((button, buttonIndex) => button.classList.toggle('active', buttonIndex === current))
+        progressBar.style.width = `${((current + 1) / slides.length) * 100}%`
+        slideCount.textContent = `${String(current + 1).padStart(2, '0')} / ${String(slides.length).padStart(2, '0')}`
+        prevButton.disabled = current === 0
+        nextButton.disabled = current === slides.length - 1
+        document.title = `${slides[current].dataset.title} | SnIFfer`
+        slides[current].scrollTop = 0
+      }
+
+      function setOverview(enabled) {
+        document.body.classList.toggle('overview', enabled)
+        overviewButton.setAttribute('aria-pressed', String(enabled))
+      }
+
+      function setNotes(enabled) {
+        document.body.classList.toggle('notes-open', enabled)
+        notesButton.setAttribute('aria-pressed', String(enabled))
+      }
+
+      prevButton.addEventListener('click', () => showSlide(current - 1))
+      nextButton.addEventListener('click', () => showSlide(current + 1))
+      overviewButton.addEventListener('click', () => setOverview(!document.body.classList.contains('overview')))
+      notesButton.addEventListener('click', () => setNotes(!document.body.classList.contains('notes-open')))
+      printButton.addEventListener('click', () => window.print())
+
+      document.querySelectorAll('.reveal-button').forEach((button) => {
+        button.addEventListener('click', () => {
+          const card = button.closest('.challenge')
+          const revealed = card.classList.toggle('revealed')
+          button.setAttribute('aria-expanded', String(revealed))
+          button.textContent = revealed ? 'Ocultar resposta' : 'Revelar resposta'
+        })
+      })
+
+      document.addEventListener('keydown', (event) => {
+        if (event.target instanceof HTMLButtonElement || event.target instanceof HTMLAnchorElement) return
+        if (event.key === 'ArrowRight' || event.key === 'PageDown' || event.key === ' ') { event.preventDefault(); showSlide(current + 1) }
+        if (event.key === 'ArrowLeft' || event.key === 'PageUp') { event.preventDefault(); showSlide(current - 1) }
+        if (event.key === 'Home') { event.preventDefault(); showSlide(0) }
+        if (event.key === 'End') { event.preventDefault(); showSlide(slides.length - 1) }
+        if (event.key.toLowerCase() === 'n') setNotes(!document.body.classList.contains('notes-open'))
+        if (event.key.toLowerCase() === 'o') setOverview(!document.body.classList.contains('overview'))
+        if (event.key === 'Escape') { setOverview(false); setNotes(false) }
+      })
+
+      showSlide(0)
+    })()
+  </script>
+</body>
+</html>

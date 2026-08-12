@@ -1,5 +1,7 @@
 package br.edu.ifpb.sniffer.ui
 
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
@@ -40,6 +42,7 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -67,11 +70,14 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import br.edu.ifpb.sniffer.coleta.Amostra
+import br.edu.ifpb.sniffer.coleta.AlertaValidacao
 import br.edu.ifpb.sniffer.coleta.Camada
 import br.edu.ifpb.sniffer.coleta.Classificador
+import br.edu.ifpb.sniffer.coleta.ProgressoValidacao
 import br.edu.ifpb.sniffer.coleta.RedeAberta
 import br.edu.ifpb.sniffer.coleta.RedeAvaliada
 import br.edu.ifpb.sniffer.dados.local.RegistroHora
@@ -104,6 +110,8 @@ fun MapaScreen(vm: ColetaViewModel = viewModel()) {
     val total by vm.totalPontos.collectAsStateWithLifecycle()
     val nomeSalvo by vm.idAlunoSalvo.collectAsStateWithLifecycle()
     val mensagem by vm.mensagem.collectAsStateWithLifecycle()
+    val alertaValidacao by vm.alertaValidacao.collectAsStateWithLifecycle()
+    val progressoValidacao by vm.progressoValidacao.collectAsStateWithLifecycle()
 
     val estadoMapa = rememberEstadoMapa()
     val snackbar = remember { SnackbarHostState() }
@@ -160,6 +168,7 @@ fun MapaScreen(vm: ColetaViewModel = viewModel()) {
             Column(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
+                    .zIndex(4f)
                     .padding(top = espaco.calculateTopPadding())
                     .fillMaxWidth()
                     .padding(horizontal = 10.dp, vertical = 8.dp)
@@ -191,6 +200,25 @@ fun MapaScreen(vm: ColetaViewModel = viewModel()) {
                     )
                 }
 
+                when {
+                    progressoValidacao != null -> CartaoProgressoValidacao(
+                        progresso = progressoValidacao!!,
+                        onAbrirWifi = {
+                            runCatching {
+                                contexto.startActivity(Intent(Settings.Panel.ACTION_WIFI))
+                            }.onFailure {
+                                vm.informar("Não foi possível abrir o painel de Wi-Fi.")
+                            }
+                        },
+                        onEncerrar = vm::encerrarValidacao
+                    )
+                    alertaValidacao != null -> CartaoAlertaValidacao(
+                        alerta = alertaValidacao!!,
+                        onIniciar = vm::iniciarValidacao,
+                        onAdiar = vm::adiarValidacao
+                    )
+                }
+
                 if (!permissoes.liberado) {
                     Spacer(Modifier.height(6.dp))
                     AvisoBloqueio(permissoes)
@@ -201,6 +229,7 @@ fun MapaScreen(vm: ColetaViewModel = viewModel()) {
             Column(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
+                    .zIndex(1f)
                     .padding(start = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
@@ -218,6 +247,7 @@ fun MapaScreen(vm: ColetaViewModel = viewModel()) {
             Column(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
+                    .zIndex(1f)
                     .padding(end = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -277,6 +307,7 @@ fun MapaScreen(vm: ColetaViewModel = viewModel()) {
 
             AnimatedVisibility(
                 visible = aberturaVisivel,
+                modifier = Modifier.zIndex(10f),
                 exit = fadeOut(animationSpec = tween(durationMillis = 420)),
             ) {
                 TelaAbertura()
@@ -307,6 +338,116 @@ fun MapaScreen(vm: ColetaViewModel = viewModel()) {
             },
             onCancelar = { dialogoExportar = false }
         )
+    }
+}
+
+@Composable
+private fun CartaoAlertaValidacao(
+    alerta: AlertaValidacao,
+    onIniciar: () -> Unit,
+    onAdiar: () -> Unit
+) {
+    Surface(
+        color = Color(0xFFFFF8E1),
+        shape = RoundedCornerShape(12.dp),
+        shadowElevation = 5.dp,
+        modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+    ) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 11.dp)) {
+            Text(
+                "Redes abertas fortes por validar",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF6D4C00)
+            )
+            Text(
+                "${alerta.redes.size} AP(s) apareceram em leituras seguidas. " +
+                    "Quer parar por no máximo 1 minuto? O Android decide a conexão; " +
+                    "o app orienta e acompanha a fila.",
+                fontSize = 12.sp,
+                color = Color(0xFF5D4037)
+            )
+            Text(
+                alerta.redes.joinToString("  •  ") { it.ssid },
+                maxLines = 2,
+                fontSize = 11.sp,
+                color = Color(0xFF795548),
+                fontFamily = FontFamily.Monospace
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onAdiar) { Text("Agora não") }
+                Spacer(Modifier.width(4.dp))
+                Button(onClick = onIniciar) { Text("Validar por ate 1 min") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CartaoProgressoValidacao(
+    progresso: ProgressoValidacao,
+    onAbrirWifi: () -> Unit,
+    onEncerrar: () -> Unit
+) {
+    var agora by remember(progresso.terminaEmMillis) {
+        mutableStateOf(System.currentTimeMillis())
+    }
+    LaunchedEffect(progresso.terminaEmMillis) {
+        while (agora < progresso.terminaEmMillis) {
+            delay(1_000)
+            agora = System.currentTimeMillis()
+        }
+    }
+    val segundos = ((progresso.terminaEmMillis - agora).coerceAtLeast(0L) + 999L) / 1_000L
+    val fracao = if (progresso.total == 0) 0f else progresso.concluidas.toFloat() / progresso.total
+
+    Surface(
+        color = Color(0xFFE8F2FF),
+        shape = RoundedCornerShape(12.dp),
+        shadowElevation = 5.dp,
+        modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+    ) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 11.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Validando redes",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF0D47A1),
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    "${progresso.concluidas}/${progresso.total}  •  ${segundos}s",
+                    fontSize = 12.sp,
+                    fontFamily = FontFamily.Monospace,
+                    color = Color(0xFF0D47A1)
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            LinearProgressIndicator(
+                progress = { fracao },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                progresso.atual?.let { "Agora: ${it.ssid} (${it.rssi} dBm)" }
+                    ?: "Finalizando a fila...",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Text(progresso.mensagem, fontSize = 11.sp, color = Color(0xFF455A64))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = onAbrirWifi) { Text("Abrir Wi-Fi") }
+                TextButton(onClick = onEncerrar) { Text("Encerrar") }
+            }
+        }
     }
 }
 
@@ -671,7 +812,7 @@ private fun DialogoExportar(
                 Spacer(Modifier.height(10.dp))
                 OutlinedTextField(
                     value = texto,
-                    onValueChange = { texto = it },
+                    onValueChange = { texto = it.take(80) },
                     label = { Text("Nome ou matricula") },
                     singleLine = true
                 )
@@ -692,10 +833,15 @@ private fun DialogoExportar(
  */
 @Composable
 private fun ItemRede(avaliada: RedeAvaliada, melhor: RedeAberta?) {
-    val (texto, cor) = when (avaliada.veredito) {
+    val (estado, cor) = when (avaliada.veredito) {
         Veredito.OK -> "tem internet" to Color(0xFF2E7D32)
         Veredito.SEM_INTERNET -> "sem internet" to Color(0xFFC62828)
-        Veredito.NAO_TESTADA -> "nao testada" to Color(0xFF90A4AE)
+        Veredito.NAO_TESTADA -> "não testada" to Color(0xFF90A4AE)
+    }
+    val texto = when (avaliada.origem) {
+        OrigemVeredito.BSSID -> estado
+        OrigemVeredito.SSID -> "$estado (presumida)"
+        OrigemVeredito.NENHUM -> estado
     }
     val ehMelhor = melhor != null && melhor.bssid == avaliada.rede.bssid
 
@@ -721,7 +867,7 @@ private fun ItemRede(avaliada: RedeAvaliada, melhor: RedeAberta?) {
         )
         Spacer(Modifier.width(6.dp))
         Text(
-            text = texto + if (avaliada.origem == OrigemVeredito.SSID) "*" else "",
+            text = texto,
             fontSize = 11.sp,
             color = cor
         )

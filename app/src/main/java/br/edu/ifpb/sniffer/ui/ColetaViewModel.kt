@@ -8,6 +8,7 @@ import br.edu.ifpb.sniffer.SnifferApp
 import br.edu.ifpb.sniffer.coleta.Camada
 import br.edu.ifpb.sniffer.coleta.ColetaService
 import br.edu.ifpb.sniffer.coleta.EstadoColeta
+import br.edu.ifpb.sniffer.coleta.AcaoValidacao
 import br.edu.ifpb.sniffer.dados.local.ContagemAndar
 import br.edu.ifpb.sniffer.dados.local.PontoMapa
 import br.edu.ifpb.sniffer.dados.local.RegistroHora
@@ -36,13 +37,15 @@ class ColetaViewModel(aplicacao: Application) : AndroidViewModel(aplicacao) {
 
     private val app = aplicacao as SnifferApp
     private val dao = app.banco.pontoColetaDao()
-    private val exportador = ExportadorCsv(dao)
+    private val exportador = ExportadorCsv(dao, app.banco.redeFaixaDao())
 
     val coletando = EstadoColeta.coletando
     val ultimaAmostra = EstadoColeta.ultimaAmostra
     val andar = EstadoColeta.andar
     val camada = EstadoColeta.camada
     val mensagem = EstadoColeta.mensagem
+    val alertaValidacao = EstadoColeta.alertaValidacao
+    val progressoValidacao = EstadoColeta.progressoValidacao
 
     private val _faixaSelecionada = MutableStateFlow<FaixaHoraria?>(null)
     val faixaSelecionada: StateFlow<FaixaHoraria?> = _faixaSelecionada.asStateFlow()
@@ -122,20 +125,40 @@ class ColetaViewModel(aplicacao: Application) : AndroidViewModel(aplicacao) {
         if (coletando.value) ColetaService.parar(contexto) else ColetaService.iniciar(contexto)
     }
 
+    fun iniciarValidacao() {
+        EstadoColeta.acoesValidacao.trySend(AcaoValidacao.INICIAR)
+    }
+
+    fun adiarValidacao() {
+        EstadoColeta.acoesValidacao.trySend(AcaoValidacao.ADIAR)
+    }
+
+    fun encerrarValidacao() {
+        EstadoColeta.acoesValidacao.trySend(AcaoValidacao.ENCERRAR)
+    }
+
     fun exportar(contexto: Context, nome: String) = viewModelScope.launch {
         app.preferencias.definirIdAluno(nome)
         runCatching { exportador.exportar(contexto, nome) }
-            .onSuccess { mensagem.value = "${it.linhas} pontos exportados: ${it.nomeArquivo}" }
+            .onSuccess {
+                mensagem.value =
+                    "${it.pontos} pontos e ${it.redes} redes exportados: ${it.nomeArquivo}"
+            }
             .onFailure { mensagem.value = it.message ?: "Falha ao exportar." }
     }
 
     fun limpar() = viewModelScope.launch {
         dao.limpar()
+        app.banco.redeFaixaDao().limpar()
         _faixaSelecionada.value = null
         mensagem.value = "Banco local limpo."
     }
 
     fun mensagemMostrada() {
         mensagem.value = null
+    }
+
+    fun informar(texto: String) {
+        mensagem.value = texto
     }
 }

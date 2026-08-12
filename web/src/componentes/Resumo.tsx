@@ -14,12 +14,14 @@ export function Resumo({
   totalPontos,
   resolucaoM,
   camada,
+  exibirOrigens = true,
 }: {
   celulas: Celula[]
   pontosFiltrados: Ponto[]
   totalPontos: number
   resolucaoM: number
   camada: Camada
+  exibirOrigens?: boolean
 }) {
   const total = celulas.length
   const amostrasPorCelula = total > 0 ? celulas.reduce((s, c) => s + c.amostras, 0) / total : 0
@@ -101,10 +103,12 @@ export function Resumo({
             )}
           </dd>
         </div>
-        <div>
-          <dt>Alunos</dt>
-          <dd>{alunos}</dd>
-        </div>
+        {exibirOrigens && (
+          <div>
+            <dt>Alunos</dt>
+            <dd>{alunos}</dd>
+          </div>
+        )}
         <div>
           <dt>Amostras por célula</dt>
           <dd>{amostrasPorCelula.toFixed(1)}</dd>
@@ -127,8 +131,10 @@ export function Resumo({
       {total > 0 && comDisputa === 0 && (
         <p className="dica">
           Nenhuma célula recebeu mais de uma amostra, então a regra da maioria não teve o que
-          decidir — o mapa mostra medições isoladas, não consenso. Costuma indicar que as rotas dos
-          alunos não se sobrepuseram.
+          decidir — o mapa mostra medições isoladas, não consenso.{' '}
+          {exibirOrigens
+            ? 'Costuma indicar que as rotas dos alunos não se sobrepuseram.'
+            : 'Costuma indicar que os percursos não se sobrepuseram.'}
         </p>
       )}
     </section>

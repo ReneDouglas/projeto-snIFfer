@@ -1,4 +1,4 @@
-# SnIFfer — Contexto Consolidado v3
+# SnIFfer — Contexto Consolidado v4
 
 Sistema de site survey Wi-Fi para prática de redes de computadores com alunos do
 ensino médio no **IFPB Campus Cajazeiras**. Ecossistema em duas partes: **app
@@ -13,7 +13,7 @@ Este documento é a fonte da verdade.
 | # | Questão | Decisão |
 |---|---------|---------|
 | D1 | Matriz de classificação | Matriz 3×3 (3 faixas de sinal × 3 de latência) + categoria CINZA |
-| D2 | Escopo do scan Wi-Fi | AP conectado a cada 3-5s **+ melhor vizinho** lido do cache |
+| D2 | Escopo do scan Wi-Fi | AP conectado a cada 3-5s **+ APs vizinhos**; solicita scan a cada 35 s e rejeita resultados com mais de 45 s quando há dados frescos |
 | D3 | Alvo do teste ativo | HTTP 204 (`generate_204`), timeout 2000ms |
 | D4 | Perda de conexão Wi-Fi | Categoria própria (CINZA = sem cobertura) |
 | D5 | Filtro de deslocamento | **3 m** (era 1 m; ruído do GPS indoor disparava com o aluno parado) |
@@ -25,10 +25,14 @@ Este documento é a fonte da verdade.
 | D11 | Substituição no balde | **Destrutiva** (DELETE das linhas antigas) |
 | D12 | Fora do campus | **Modo livre automático**: grade métrica, sem internet |
 | D13 | Identificação do aluno | Pedida **na exportação**, não na abertura |
-| D14 | Escopo do teste ativo | **Todas as redes abertas audíveis**, não só a conectada |
-| D15 | Granularidade do veredito | Por **BSSID** quando vem do roaming natural; por SSID como presunção no resto |
+| D14 | Escopo do teste ativo | Redes abertas visitadas naturalmente e até **3 APs fortes por fila guiada** |
+| D15 | Granularidade do veredito | Por **BSSID** quando medido diretamente; por SSID como presunção identificada no relatório |
 | D16 | Mapa | **Duas camadas alternáveis**: experiência e alcançável |
-| D17 | Troca de rede | Android pode trocar sozinho (`WifiNetworkSuggestion`) para maximizar cobertura |
+| D17 | Troca de rede | O app sugere e pode focar um AP, mas o **Android sempre decide** se associa |
+| D18 | Alerta de validação | Automático após **2 leituras consecutivas** de AP aberto ainda não testado com RSSI ≥ -70 dBm |
+| D19 | Limite da fila | Até **20 s por AP** e **60 s no total**; o aluno pode adiar ou encerrar e segue andando mesmo sem testar todos |
+| D20 | Memória de redes | Persistente por dispositivo, data e hora; voltar ao local na mesma faixa não reinicia AP já testado |
+| D21 | Relatório de redes | Existe somente no dashboard, separado do mapa e sujeito aos filtros de aluno, hora, pavimento e precisão |
 
 ---
 
@@ -106,12 +110,12 @@ experiência, onde a latência foi de fato medida.
   `ScanResult.capabilities`, sem tentativa de conexão.
 - Com `WifiNetworkSuggestion`, a camada de experiência deixa de refletir uma
   escolha do aluno: passa a medir o que o **Android** decidiu.
-- **Throttling de varredura passa a importar.** A lista de vizinhos vira insumo
-  principal, e o cache atualiza a cada ~15-30 s — a ~1,4 m/s são ~40 m entre
-  atualizações. Desligar "Wi-Fi scan throttling" nas opções de desenvolvedor
-  passa a ser recomendado (antes era dispensável).
+- **Throttling de varredura passa a importar.** A lista de vizinhos virou insumo
+  principal. O app pede uma varredura a cada 35 s, dentro do limite normal do
+  Android 10+, e recomenda desativar a limitação nas opções de desenvolvedor para
+  reduzir recusas e atrasos impostos pelo fabricante.
 
-### Dois limites conhecidos do desenho
+### Limites conhecidos do desenho
 
 Nenhum dos dois é bug — são consequências de "ter internet é propriedade da rede"
 encontrando o tempo real da caminhada.
@@ -119,19 +123,16 @@ encontrando o tempo real da caminhada.
 **1. A camada alcançável é pessimista na borda de cada área nova.**
 
 Entre *ouvir* uma rede e *confirmar* que ela tem internet passam alguns segundos:
-o scan precisa detectá-la, a sugestão precisa ser registrada (janela de 20 s em
-`SugestorRedes`), o Android precisa decidir associar e só então o teste roda.
+o scan precisa detectá-la, o Android precisa associar e só então o teste roda.
 Nesse intervalo a rede vale `NAO_TESTADA`, e a regra "redes abertas audíveis,
-nenhuma com internet" pinta **VERMELHO** — mesmo que a rede seja ótima.
+nenhuma com internet confirmada" pinta **VERMELHO**, mesmo que a rede seja boa.
 
-Os pontos já gravados **não são corrigidos depois**. O app não pode consertar
-isso: quando o veredito nasce, o aluno já andou.
-
-O dashboard pode. Como o veredito é propriedade da rede, um BSSID que recebeu
-`OK` em qualquer momento da caminhada vale para **todo ponto onde ele era
-audível** — e `redes_abertas_detalhe` já carrega exatamente essa lista por ponto.
-Hoje essa coluna é peso morto na web. É a correção natural se o dado de campo
-mostrar que a borda incomoda.
+O app não reescreve pontos já coletados. O dashboard faz essa correção na leitura:
+um BSSID que recebeu `OK` nos arquivos carregados, na mesma data e faixa horária,
+vale para todo ponto em que aquele BSSID já aparecia em
+`redes_abertas_detalhe`. Quando não
+há teste direto do AP, um `OK` de outro BSSID do mesmo SSID pode aparecer como
+**presunção por SSID**, nunca como medição direta.
 
 **2. Coletar a partir de uma rede privada contamina a camada de experiência.**
 
@@ -146,12 +147,10 @@ caminhada inteira em `NAO_TESTADA` e a camada alcançável sai vermelha onde hav
 rede boa.
 
 A camada alcançável em si não é contaminada: só redes abertas entram em
-`redesAbertas`, então a privada nunca alimenta a apuração. O veredito dela chega a
-ser gravado no cache, mas nunca é consultado — entrada morta, inofensiva.
+`redesAbertas`, então a privada nunca alimenta a apuração.
 
-Mitigação: **começar sempre numa rede aberta**. O `ssid` está em toda linha do
-CSV, então dá para separar na análise depois — mas o dashboard não filtra por SSID
-hoje.
+Mitigação: **começar sempre numa rede aberta**. O `ssid` fica registrado em cada
+ponto para permitir a análise posterior.
 
 ---
 
@@ -178,9 +177,11 @@ Android nativo · Kotlin · MVVM · Jetpack Compose · Coroutines/Flows · Room
 `ACCESS_BACKGROUND_LOCATION` **não é necessária**: um foreground service tipo
 `location`, iniciado com o app em primeiro plano, segue recebendo fixes.
 
-**Modo desenvolvedor não é necessário.** Seria, se usássemos `startScan()` — o
-limite de 4 varreduras/2 min do Android 10+ só se desativa nas opções de
-desenvolvedor. Como lemos `getScanResults()` (cache), escapamos disso.
+**Modo desenvolvedor não é obrigatório, mas o ajuste de varredura é recomendado.**
+O app usa `startScan()` no máximo a cada 35 s, cadência compatível com o limite
+normal de 4 varreduras por janela fixa de 2 min no Android 10+. Alguns fabricantes
+aplicam limites adicionais; desativar a limitação de busca por Wi-Fi reduz esse
+risco, mas a coleta continua funcionando sem o ajuste.
 
 ### Estados que travam a coleta (`ui/Permissoes.kt`)
 
@@ -216,10 +217,10 @@ Os três casos e a recuperação foram verificados no emulador.
 
 1. **GPS** — `FusedLocationProviderClient`, alta precisão. Grava também `accuracy`.
 2. **AP conectado** — RSSI, SSID, BSSID, frequência, canal, link speed.
-3. **Melhor vizinho** — `getScanResults()` lê o **cache** e **não sofre o
-   throttling** do Android 10+ (o limite de 4 scans/2min incide sobre
-   `startScan()`). O framework revarre sozinho a cada ~15-30 s para suas decisões
-   de roaming, então o cache se mantém fresco de graça.
+3. **APs vizinhos** — `getScanResults()` lê o cache. O app pede uma nova
+   varredura a cada 35 s e prefere resultados com no máximo 45 s. Se o cache
+   inteiro estiver velho, usa-o provisoriamente em vez de afirmar, sem evidência,
+   que não há cobertura.
 4. **Teste ativo** — ver abaixo.
 5. **Andar** — botão-bandeira aceso no momento.
 
@@ -277,7 +278,7 @@ diferentes, com soluções diferentes.
 
 `PORTAL_CATIVO` classifica como 🔴, preservando o flag em `resultado_teste`.
 
-**Travada por 21 testes** em `ClassificadorTest` — cada célula da matriz, cada
+**Travada por 30 testes** em `ClassificadorTest` — cada célula da matriz, cada
 fronteira de limiar (-65/-66, -80/-81, 99/100 ms, 400/401 ms) e os casos
 especiais. Mexer num limiar sem atualizar este documento quebra a suíte.
 
@@ -322,6 +323,28 @@ O app mostra o histórico numa folha inferior: faixa (`08h-09h`), pavimento,
 contagem e uma barra com a proporção das quatro cores. Tocar numa faixa filtra a
 pintura do mapa; "Mostrar tudo acumulado" volta ao normal.
 
+### Memória separada das redes abertas
+
+As observações e tentativas de validação ficam na tabela `redes_faixa`, separadas
+dos pontos. A chave física é
+`(id_dispositivo, data_local, hora, andar, bssid)`, pois o dashboard precisa dizer
+em qual pavimento o AP foi ouvido. Para decidir se uma rede já foi testada, o app
+considera `(id_dispositivo, data_local, hora, bssid)`: um teste direto feito no
+térreo vale no 1º andar durante a mesma hora.
+
+- Parar e iniciar outra sessão não apaga esse conhecimento.
+- Voltar ao mesmo lugar na mesma data e hora não recoloca um BSSID já testado na
+  fila.
+- Ao mudar a hora, a fila em andamento é encerrada e os APs ficam elegíveis na
+  nova faixa.
+- `Limpar dados locais` remove pontos e histórico de redes. Desinstalar também.
+- Observar ou validar uma rede não cria ponto adicional nem voto no mapa.
+
+Cada registro acumula primeira e última observação, melhor e último RSSI,
+coordenadas, precisão, contagens por resultado, latências e o estado da tentativa:
+`NAO_TESTADA`, `AGUARDANDO`, `TESTADA`, `SEM_INTERNET`, `SEM_ASSOCIACAO` ou
+`PULADA`.
+
 ---
 
 ## 7. Interface
@@ -352,6 +375,26 @@ pintura do mapa; "Mostrar tudo acumulado" volta ao normal.
 - **INICIAR / PARAR** centralizado na base.
 - **Exportar** no topo à direita: pede o nome do aluno e grava o CSV.
 - **Zoom** por pinça (0,6× a 12×) e por botões `+` / `−`; `⌖` recentra.
+
+### Alerta e fila de validação
+
+Durante a caminhada, o app oferece uma parada quando encontra APs abertos ainda
+não testados com RSSI de pelo menos -70 dBm em duas leituras consecutivas. O
+cartão mostra até três candidatos e deixa a decisão com o trio:
+
+- **Agora não:** registra a tentativa como `PULADA` e pode lembrar novamente após
+  3 minutos.
+- **Validar por até 1 min:** foca um BSSID por vez e mostra rede atual, progresso
+  e contagem regressiva.
+- **Abrir Wi-Fi:** leva às configurações para o aluno acompanhar ou ajudar a
+  associação quando o fabricante não segue a sugestão.
+- **Encerrar:** devolve o trio imediatamente à caminhada.
+
+Cada candidato recebe até 20 s; o limite total de 60 s usa relógio monotônico e
+não é estendido por mudança no relógio do aparelho. Se o Android não associar,
+o estado é `SEM_ASSOCIACAO`, que significa somente que a conexão não ocorreu no
+tempo da fila. Não prova que o AP está sem internet. Ao atingir o limite, as
+demais redes ficam registradas e o aluno segue o percurso mesmo sem testar todas.
 
 ### A pintura
 
@@ -395,38 +438,76 @@ representam ausência de dado — nunca `0` nem `N/A`.
 
 **Arquivo:** `sniffer_<nome>_<yyyyMMdd_HHmmss>.csv` em Downloads (MediaStore).
 
+O arquivo da v0.4.0 tem **55 colunas** e dois tipos de linha:
+
+- `PONTO`: amostra georreferenciada. Participa da votação e da pintura do mapa.
+- `REDE`: histórico acumulado de um AP na faixa. Alimenta o relatório e a
+  reavaliação da camada Alcançável, mas nunca vota no mapa.
+
+#### Identificação e campos de ponto
+
 | # | Coluna | Observação |
 |---|--------|------------|
-| 1 | `id_aluno` | Informado na exportação, escrito em todas as linhas |
-| 2 | `id_dispositivo` | UUID gerado no 1º uso; desempata homônimos |
-| 3 | `sessao_id` | Agrupa os pontos de uma mesma caminhada |
-| 4 | `timestamp` | ISO-8601 com offset, ex. `2026-08-05T14:23:11-03:00` |
-| 5 | `latitude` | 7 casas |
-| 6 | `longitude` | 7 casas |
-| 7 | `precisao_m` | `Location.accuracy` — essencial para filtrar ruído |
-| 8 | `andar` | `ANDAR_3`, `ANDAR_2`, `ANDAR_1`, `TERREO`, `ESCADAS` |
-| 9 | `wifi_conectado` | `true`/`false` |
-| 10 | `ssid` | Vazio se não conectado |
-| 11 | `bssid` | AP ao qual está associado |
-| 12 | `rssi` | dBm |
-| 13 | `frequencia_mhz` | Ex. 2437, 5180 |
-| 14 | `canal` | Derivado da frequência (2.4/5/6 GHz) |
-| 15 | `link_speed_mbps` | Taxa negociada |
-| 16 | `melhor_bssid_visivel` | Melhor AP do mesmo SSID no cache |
-| 17 | `melhor_rssi_visivel` | dBm |
-| 18 | `delta_sticky` | `melhor_rssi_visivel - rssi` |
-| 19 | `qtd_aps_visiveis` | Total de APs no cache |
-| 20 | `latencia_ms` | Vazio se timeout / sem Wi-Fi |
-| 21 | `resultado_teste` | `OK`, `TIMEOUT`, `PORTAL_CATIVO`, `ERRO_REDE`, `SEM_WIFI` |
-| 22 | `redes_abertas` | Quantas redes sem senha foram ouvidas aqui |
-| 23 | `redes_abertas_detalhe` | `ssid~bssid~rssi;…`, da mais forte para a mais fraca |
-| 24 | `melhor_aberta_ssid` | Melhor rede aberta audível — com internet se houver, senão a mais forte |
-| 25 | `melhor_aberta_bssid` | |
-| 26 | `melhor_aberta_rssi` | dBm |
-| 27 | `melhor_aberta_veredito` | `OK`, `SEM_INTERNET`, `NAO_TESTADA` |
-| 28 | `veredito_origem` | `BSSID` (medido) · `SSID` (presumido) · `NENHUM` |
-| 29 | `classificacao` | Camada **experiência** — matriz 3×3 |
-| 30 | `classificacao_alcancavel` | Camada **alcançável** — matriz reduzida. **Vazia** em pontos migrados |
+| 1 | `tipo_registro` | `PONTO` ou `REDE` |
+| 2 | `id_aluno` | Informado na exportação, escrito em todas as linhas |
+| 3 | `id_dispositivo` | UUID gerado no 1º uso; desempata homônimos |
+| 4 | `sessao_id` | Agrupa os pontos; em `REDE`, indica a última sessão que viu o AP |
+| 5 | `timestamp` | ISO-8601 com offset, ex. `2026-08-05T14:23:11-03:00` |
+| 6 | `latitude` | 7 casas |
+| 7 | `longitude` | 7 casas |
+| 8 | `precisao_m` | `Location.accuracy`, essencial para filtrar ruído |
+| 9 | `andar` | `ANDAR_3`, `ANDAR_2`, `ANDAR_1`, `TERREO`, `ESCADAS` |
+| 10 | `wifi_conectado` | `true`/`false` |
+| 11 | `ssid` | Vazio se não conectado em um `PONTO`; rede observada em `REDE` |
+| 12 | `bssid` | AP associado no ponto ou AP descrito pela linha `REDE` |
+| 13 | `rssi` | dBm |
+| 14 | `frequencia_mhz` | Ex. 2437, 5180 |
+| 15 | `canal` | Derivado da frequência (2,4/5/6 GHz) |
+| 16 | `link_speed_mbps` | Taxa negociada |
+| 17 | `melhor_bssid_visivel` | Melhor AP do mesmo SSID no cache |
+| 18 | `melhor_rssi_visivel` | dBm |
+| 19 | `delta_sticky` | `melhor_rssi_visivel - rssi` |
+| 20 | `qtd_aps_visiveis` | Total de APs no cache |
+| 21 | `latencia_ms` | Vazio se não houve resposta |
+| 22 | `resultado_teste` | `OK`, `TIMEOUT`, `PORTAL_CATIVO`, `ERRO_REDE`, `SEM_WIFI` |
+| 23 | `redes_abertas` | Quantas redes sem senha foram ouvidas aqui |
+| 24 | `redes_abertas_detalhe` | `ssid~bssid~rssi;…`, da mais forte para a mais fraca |
+| 25 | `melhor_aberta_ssid` | Melhor aberta com internet, ou a mais forte quando nenhuma foi confirmada |
+| 26 | `melhor_aberta_bssid` | BSSID da coluna anterior |
+| 27 | `melhor_aberta_rssi` | dBm |
+| 28 | `melhor_aberta_veredito` | `OK`, `SEM_INTERNET`, `NAO_TESTADA` |
+| 29 | `veredito_origem` | `BSSID` (medido), `SSID` (presumido) ou `NENHUM` |
+| 30 | `classificacao` | Camada **Experiência**, matriz 3×3 |
+| 31 | `classificacao_alcancavel` | Camada **Alcançável**, matriz reduzida; vazia em pontos antigos migrados |
+
+#### Campos exclusivos do histórico de rede
+
+Em linhas `PONTO`, as colunas 32 a 55 ficam vazias.
+
+| # | Coluna | Observação |
+|---|--------|------------|
+| 32 | `data_local` | Data que delimita a validade do histórico |
+| 33 | `hora_local` | Hora inicial da faixa, de 0 a 23 |
+| 34 | `primeira_observacao` | Primeiro instante em que o AP foi ouvido |
+| 35 | `ultima_observacao` | Instante mais recente em que o AP foi ouvido |
+| 36 | `melhor_rssi_rede` | Melhor RSSI observado para o BSSID |
+| 37 | `ultimo_rssi_rede` | RSSI da observação mais recente |
+| 38 | `qtd_observacoes_rede` | Quantas vezes o AP foi ouvido |
+| 39–40 | `primeira_latitude`, `primeira_longitude` | Primeiro local em que foi ouvido |
+| 41–42 | `ultima_latitude`, `ultima_longitude` | Local da observação mais recente |
+| 43 | `ultima_precisao_m` | Precisão GPS da observação mais recente |
+| 44 | `qtd_ok` | Testes com HTTP 204 |
+| 45 | `qtd_timeout` | Testes sem resposta no limite |
+| 46 | `qtd_portal_cativo` | Respostas indicativas de portal |
+| 47 | `qtd_erro_rede` | Erros de socket ou DNS |
+| 48 | `qtd_sem_wifi` | Tentativas sem associação Wi-Fi |
+| 49 | `qtd_latencias` | Quantas latências válidas foram acumuladas |
+| 50 | `soma_latencias_ms` | Soma para cálculo da média no dashboard |
+| 51 | `ultima_latencia_rede_ms` | Última latência válida |
+| 52 | `ultimo_resultado_rede` | Resultado do teste mais recente |
+| 53 | `ultimo_teste` | Instante do teste mais recente |
+| 54 | `estado_validacao` | Estado atual da fila para o AP |
+| 55 | `ultima_tentativa` | Instante usado no intervalo de 3 min |
 
 > **Por que a coluna 24 não é "a melhor com internet".** Reportar só as
 > confirmadas tornava a 27 degenerada: ela nunca poderia valer `SEM_INTERNET`, e
@@ -437,9 +518,13 @@ representam ausência de dado — nunca `0` nem `N/A`.
 > migrados com valor nulo, não com CINZA — CINZA afirma "nenhuma rede aberta
 > audível", e ninguém mediu isso. O dashboard exclui esses pontos da camada.
 >
-> CSVs antigos de 22 colunas continuam abrindo normalmente.
+> CSVs antigos de 22 ou 30 colunas continuam abrindo normalmente. Como não têm
+> linhas `REDE`, eles não alimentam o relatório consolidado nem permitem a
+> correção retrospectiva por faixa horária.
 
-SSID é escapado no padrão RFC 4180 (pode conter vírgula).
+SSID e nome do aluno são escapados no padrão RFC 4180. Valores iniciados por
+`=`, `+`, `-` ou `@` são neutralizados para não executar fórmulas ao abrir o CSV
+em uma planilha.
 
 ---
 
@@ -518,7 +603,7 @@ com marcação manual.
 
 ---
 
-## 11. Dashboard web (etapa futura)
+## 11. Dashboard web
 
 - **Stack:** React + TypeScript + react-leaflet
 - **Sem banco de dados.** É um mergeador: os CSVs que os alunos entregam entram,
@@ -529,6 +614,41 @@ com marcação manual.
 - **Resolução de conflitos:** maioria entre alunos na mesma célula — 3 verdes
   contra 1 amarelo dá **verde**; só o **empate** rebaixa um nível
 - **Renderização:** discos, como no mobile — não quadrados de grid
+- **Retrocompatibilidade:** aceita CSVs antigos de 22 e 30 colunas
+- **Deduplicação:** exportações são cumulativas; pontos e registros de rede
+  repetidos entre arquivos são contados uma só vez
+
+### Camada Alcançável recalculada
+
+Depois de reunir os arquivos, o dashboard reaplica os vereditos de rede aos
+pontos da mesma data e hora. A regra procura primeiro um teste direto do BSSID.
+Se não houver, pode usar o sucesso de outro BSSID com o mesmo SSID, marcando a
+origem como presunção. Entre as redes confirmadas ou presumidas que eram audíveis
+no ponto, vence a de maior RSSI.
+
+Essa correção é feita em memória e não altera o CSV original. Linhas `REDE` não
+entram na grade espacial; portanto, parar 60 s diante de um AP não aumenta o peso
+daquela célula na votação.
+
+### Relatório consolidado de redes abertas
+
+O painel mostra uma seção única com:
+
+- APs detectados e percentual testado diretamente por BSSID;
+- APs presumidos pelo SSID;
+- tentativas sem associação;
+- APs testados sem internet;
+- APs intermitentes, com sucessos e falhas na mesma faixa;
+- APs ainda não testados;
+- melhor rede confirmada, com melhor RSSI e média das latências válidas.
+
+Cada BSSID é contado uma vez por data e hora, mesmo que tenha sido ouvido em mais
+de um pavimento ou por mais de um arquivo carregado. `SEM_ASSOCIACAO` não entra em
+"sem internet": a ausência de associação no tempo da fila não é um teste do
+backhaul. "Presumido pelo SSID" também permanece separado de "testado no BSSID".
+
+Os filtros de aluno, hora, pavimento e precisão GPS recortam o relatório. Os
+filtros de qualidade e de camada alteram somente o mapa.
 
 ### Os três números que pareciam o mesmo
 
@@ -650,16 +770,50 @@ lacuna foi fechada pelas 8 colunas novas da v0.3.0.
 > campus, e serve também de fixture de retrocompatibilidade de 22 colunas para o
 > dashboard.
 
-### #2 — a realizar · v0.3.0
+### #2 — 10/08/2026 · v0.3.x · correção confirmada
 
-O que precisa ser conferido no CSV, em ordem de importância:
+Foram feitos dois percursos no mesmo aparelho. O primeiro arquivo,
+[`sniffer_rene_20260810_105951.csv`](dados/campo/sniffer_rene_20260810_105951.csv),
+ainda usa o contrato antigo de 22 colunas: 35 pontos no térreo, 25 associados,
+nenhuma latência e nenhuma resposta `OK`. Ele preserva a falha da versão que ainda
+estava instalada e não deve ser usado como evidência da correção.
 
-1. `wifi_conectado=true` na maioria dos pontos → os 83% de `SEM_WIFI` acabaram
-2. `latencia_ms` preenchida e `resultado_teste=OK` → cleartext resolvido
-3. `redes_abertas` > 0 → a lacuna de dimensionamento fechou
-4. `bssid` distintos > 2 → as sugestões estão fazendo o celular circular
-5. `classificacao` ≠ `classificacao_alcancavel` em alguns pontos → **as duas
-   camadas divergem, que é o achado pedagógico do projeto**
+Após atualizar o aplicativo, o arquivo
+[`sniffer_rene_20260810_112327.csv`](dados/campo/sniffer_rene_20260810_112327.csv)
+registrou 54 pontos entre 11h13 e 11h23, cobrindo térreo, escadas e 1º andar.
 
-Os itens 1 e 2 validam correções; do 3 ao 5 validam a funcionalidade nova. Se 1 e
-2 falharem, os outros três não têm o que medir.
+| Evidência | Resultado |
+|---|---:|
+| Pontos com `wifi_conectado=true` | **54 de 54** |
+| `resultado_teste=OK` e latência preenchida | **33 de 54** |
+| APs abertos distintos em `redes_abertas_detalhe` | **20** |
+| BSSIDs aos quais o aparelho se associou | **8** |
+| Experiência | 24 amarelos · 30 vermelhos |
+| Alcançável | 16 verdes · 17 amarelos · 21 vermelhos |
+| Pontos em que as duas camadas divergem | **23 de 54** |
+| Precisão GPS ≤ 20 m | **53 de 54** |
+
+Os dados confirmam que a identidade Wi-Fi deixou de ser redigida, o teste HTTP
+passou a alcançar a rede e a camada Alcançável reconhece APs com internet. A
+divergência entre as camadas apareceu em 43% dos pontos, que é um achado útil para
+a discussão em aula: a rede usada pelo aparelho nem sempre era a melhor opção
+aberta audível.
+
+Houve também uma verificação paralela relatada em campo: `IFPB-INFO5` respondeu
+entre 16 e 248 ms e `IFSPB-307` em torno de 40 ms. Ela confirma saída para a
+internet nessas redes, mas não substitui os valores do CSV, pois não foi produzida
+pelo mesmo ciclo de medição do aplicativo.
+
+### #3 — próxima validação de campo · v0.4.0
+
+A fila guiada e o histórico `REDE` passaram por testes automatizados e inspeção
+visual, mas ainda precisam de um percurso real. Conferir:
+
+1. alerta somente após duas leituras de AP aberto com RSSI ≥ -70 dBm;
+2. no máximo três candidatos, 20 s por AP e 60 s no total;
+3. retorno imediato à caminhada mesmo quando nem todos associam;
+4. BSSID testado não reaparece ao voltar ao local na mesma hora;
+5. mudança de hora torna o AP elegível novamente;
+6. exportação contém linhas `PONTO` e `REDE` sem aumentar votos no mapa;
+7. relatório do dashboard distingue teste direto, presunção por SSID, falta de
+   associação, falta de internet, intermitência e rede não testada.

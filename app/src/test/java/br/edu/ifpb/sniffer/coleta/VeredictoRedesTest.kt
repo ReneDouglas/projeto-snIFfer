@@ -1,5 +1,8 @@
 package br.edu.ifpb.sniffer.coleta
 
+import br.edu.ifpb.sniffer.dados.local.RedeFaixa
+import br.edu.ifpb.sniffer.dados.modelo.Andar
+import br.edu.ifpb.sniffer.dados.modelo.EstadoValidacao
 import br.edu.ifpb.sniffer.dados.modelo.OrigemVeredito
 import br.edu.ifpb.sniffer.dados.modelo.ResultadoTeste
 import br.edu.ifpb.sniffer.dados.modelo.Veredito
@@ -16,6 +19,38 @@ class VeredictoRedesTest {
     private val cache = VeredictoRedes()
 
     private fun rede(ssid: String, bssid: String, rssi: Int) = RedeAberta(ssid, bssid, rssi)
+
+    private fun persistida(
+        bssid: String,
+        ssid: String = "IFPB",
+        resultado: ResultadoTeste? = null,
+        ultimoTeste: Long? = null,
+        qtdOk: Int = 0,
+        qtdTimeout: Int = 0
+    ) = RedeFaixa(
+        idDispositivo = "disp-1",
+        dataLocal = "2026-08-10",
+        hora = 11,
+        andar = Andar.TERREO,
+        bssid = bssid,
+        ssid = ssid,
+        ultimaSessaoId = 1,
+        primeiraObservacaoMillis = 1,
+        ultimaObservacaoMillis = 2,
+        melhorRssi = -50,
+        ultimoRssi = -55,
+        qtdObservacoes = 2,
+        primeiraLatitude = null,
+        primeiraLongitude = null,
+        ultimaLatitude = null,
+        ultimaLongitude = null,
+        ultimaPrecisaoM = null,
+        qtdOk = qtdOk,
+        qtdTimeout = qtdTimeout,
+        ultimoResultado = resultado,
+        ultimoTesteMillis = ultimoTeste,
+        estadoValidacao = EstadoValidacao.TESTADA
+    )
 
     @Test fun `rede nunca testada volta NAO_TESTADA`() {
         val achado = cache.consultar("aa:01", "IFPB")
@@ -72,6 +107,38 @@ class VeredictoRedesTest {
         cache.registrar("aa:01", "IFPB", ResultadoTeste.OK)
         cache.limpar()
         assertEquals(Veredito.NAO_TESTADA, cache.consultar("aa:01", "IFPB").veredito)
+    }
+
+    @Test fun `restaurar usa o teste mais recente do BSSID entre pavimentos`() {
+        cache.restaurar(
+            listOf(
+                persistida("aa:01", resultado = ResultadoTeste.OK, ultimoTeste = 10, qtdOk = 1),
+                persistida(
+                    "aa:01",
+                    resultado = ResultadoTeste.TIMEOUT,
+                    ultimoTeste = 20,
+                    qtdTimeout = 1
+                ).copy(andar = Andar.ANDAR_1)
+            )
+        )
+        assertEquals(Veredito.SEM_INTERNET, cache.consultar("AA:01", "IFPB").veredito)
+        assertEquals(OrigemVeredito.BSSID, cache.consultar("AA:01", "IFPB").origem)
+    }
+
+    @Test fun `restaurar preserva sucesso anterior como presuncao do SSID`() {
+        cache.restaurar(
+            listOf(
+                persistida(
+                    "aa:01",
+                    resultado = ResultadoTeste.TIMEOUT,
+                    ultimoTeste = 20,
+                    qtdOk = 1,
+                    qtdTimeout = 1
+                )
+            )
+        )
+        assertEquals(Veredito.OK, cache.consultar("aa:99", "IFPB").veredito)
+        assertEquals(OrigemVeredito.SSID, cache.consultar("aa:99", "IFPB").origem)
     }
 
     // --- escolha da melhor rede alcancavel ---

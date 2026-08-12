@@ -1,0 +1,1379 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Da onda ao servidor — camadas TCP/IP no SnIFfer</title>
+  <style>
+    :root {
+      --bg: #07111f;
+      --bg-deep: #030914;
+      --panel: #0d1c2f;
+      --panel-soft: #12263d;
+      --ink: #f4f8ff;
+      --muted: #a7b9cf;
+      --line: #294560;
+      --access: #4fe0b5;
+      --internet: #59c7ff;
+      --transport: #ffad5c;
+      --application: #ad8cff;
+      --green: #49d17d;
+      --yellow: #ffd166;
+      --red: #ff6675;
+      --gray: #a6b0bb;
+      --shadow: 0 22px 64px rgba(0, 0, 0, .34);
+      --radius: 18px;
+      --ease: cubic-bezier(.2, .75, .2, 1);
+      --display: "Avenir Next", "Segoe UI", Arial, sans-serif;
+      --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; }
+    body {
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 84% 12%, rgba(79, 224, 181, .10), transparent 29%),
+        radial-gradient(circle at 12% 90%, rgba(89, 199, 255, .07), transparent 32%),
+        var(--bg);
+      font-family: var(--display);
+      overflow: hidden;
+    }
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background:
+        linear-gradient(rgba(255,255,255,.018) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,.018) 1px, transparent 1px);
+      background-size: 30px 30px;
+      mask-image: linear-gradient(to bottom, #000, transparent 94%);
+    }
+    button { font: inherit; }
+    button:focus-visible, [tabindex]:focus-visible {
+      outline: 3px solid var(--yellow);
+      outline-offset: 3px;
+    }
+    .skip-link {
+      position: fixed;
+      left: 12px;
+      top: -70px;
+      z-index: 1000;
+      padding: .7rem 1rem;
+      color: var(--bg-deep);
+      background: var(--yellow);
+      border-radius: 10px;
+      font-weight: 900;
+      transition: top .2s ease;
+    }
+    .skip-link:focus { top: 12px; }
+
+    .topbar {
+      height: 64px;
+      display: grid;
+      grid-template-columns: 190px minmax(120px, 1fr) auto;
+      align-items: center;
+      gap: 1rem;
+      padding: 0 20px;
+      position: relative;
+      z-index: 40;
+      background: rgba(7, 17, 31, .92);
+      border-bottom: 1px solid var(--line);
+      backdrop-filter: blur(16px);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: .7rem;
+      font-weight: 900;
+      letter-spacing: -.02em;
+    }
+    .brand-mark {
+      width: 35px;
+      height: 35px;
+      display: grid;
+      place-items: center;
+      border: 1px solid rgba(79,224,181,.55);
+      border-radius: 11px;
+      color: var(--access);
+      background: rgba(79,224,181,.09);
+      font-family: var(--mono);
+    }
+    .brand small {
+      display: block;
+      color: var(--muted);
+      font: 700 .56rem var(--mono);
+      letter-spacing: .08em;
+    }
+    .progress-track {
+      height: 5px;
+      overflow: hidden;
+      background: #182d45;
+      border-radius: 999px;
+    }
+    .progress-bar {
+      width: 5%;
+      height: 100%;
+      background: linear-gradient(90deg, var(--access), var(--internet));
+      transition: width .28s var(--ease);
+    }
+    .top-actions { display: flex; align-items: center; gap: .45rem; }
+    .module-badge {
+      min-width: 118px;
+      padding: .33rem .65rem;
+      color: var(--access);
+      background: rgba(79,224,181,.08);
+      border: 1px solid rgba(79,224,181,.40);
+      border-radius: 999px;
+      text-align: center;
+      font: 800 .62rem var(--mono);
+      text-transform: uppercase;
+      letter-spacing: .04em;
+    }
+    .module-badge.after {
+      color: var(--internet);
+      background: rgba(89,199,255,.08);
+      border-color: rgba(89,199,255,.44);
+    }
+    .btn {
+      min-height: 40px;
+      padding: .56rem .82rem;
+      color: var(--ink);
+      background: #10233a;
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      cursor: pointer;
+      font-weight: 800;
+      transition: transform .18s ease, border-color .18s ease, background .18s ease;
+    }
+    .btn:hover:not(:disabled) {
+      transform: translateY(-2px);
+      background: #17304d;
+      border-color: #4b718f;
+    }
+    .btn:disabled { opacity: .32; cursor: not-allowed; }
+    .btn.primary {
+      color: var(--bg-deep);
+      background: var(--access);
+      border-color: var(--access);
+    }
+    .btn.secondary { color: var(--internet); }
+    .btn.compact { min-height: 36px; padding: .42rem .68rem; font-size: .78rem; }
+
+    #main {
+      height: calc(100vh - 124px);
+      position: relative;
+      z-index: 1;
+    }
+    .slide {
+      display: none;
+      width: 100%;
+      height: 100%;
+      padding: clamp(24px, 3vw, 42px) clamp(32px, 5vw, 76px);
+      overflow: auto;
+    }
+    .slide.active { display: block; animation: enter .36s var(--ease) both; }
+    .slide-inner {
+      width: min(1180px, 100%);
+      min-height: 100%;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    @keyframes enter {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .eyebrow {
+      display: flex;
+      align-items: center;
+      gap: .55rem;
+      margin: 0 0 .7rem;
+      color: var(--access);
+      font: 900 .68rem var(--mono);
+      text-transform: uppercase;
+      letter-spacing: .12em;
+    }
+    .eyebrow::before { content: ""; width: 28px; height: 2px; background: currentColor; }
+    .after-accent .eyebrow { color: var(--internet); }
+    h1, h2, h3, p { margin-top: 0; }
+    h1 {
+      margin-bottom: 1.2rem;
+      font-size: clamp(2.8rem, 5.3vw, 5.4rem);
+      line-height: .94;
+      letter-spacing: -.055em;
+    }
+    h2 {
+      margin-bottom: .85rem;
+      font-size: clamp(2rem, 3.5vw, 3.55rem);
+      line-height: .98;
+      letter-spacing: -.045em;
+    }
+    h3 { margin-bottom: .55rem; font-size: 1.08rem; }
+    p, li { line-height: 1.48; }
+    .lead {
+      max-width: 820px;
+      margin-bottom: 1.35rem;
+      color: var(--muted);
+      font-size: clamp(1.02rem, 1.6vw, 1.4rem);
+    }
+    .tiny { color: var(--muted); font-size: .76rem; }
+    .mono { font-family: var(--mono); }
+    .access { color: var(--access); }
+    .internet { color: var(--internet); }
+    .transport { color: var(--transport); }
+    .application { color: var(--application); }
+    .green { color: var(--green); }
+    .yellow { color: var(--yellow); }
+    .red { color: var(--red); }
+    .muted { color: var(--muted); }
+    .center { text-align: center; }
+
+    .grid-2 { display: grid; grid-template-columns: 1.08fr .92fr; gap: 1.25rem; align-items: stretch; }
+    .grid-2.equal { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .85rem; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .72rem; }
+    .card {
+      padding: 1rem;
+      background: linear-gradient(150deg, rgba(18,38,61,.96), rgba(10,24,41,.98));
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: 0 10px 26px rgba(0,0,0,.12);
+    }
+    .card p:last-child, .card ul:last-child { margin-bottom: 0; }
+    .soft { background: rgba(18,38,61,.58); }
+    .callout {
+      padding: .85rem 1rem;
+      border-left: 4px solid var(--yellow);
+      border-radius: 4px 14px 14px 4px;
+      background: rgba(255,209,102,.07);
+    }
+    .callout strong:first-child {
+      display: block;
+      margin-bottom: .22rem;
+      color: var(--yellow);
+      font: 900 .67rem var(--mono);
+      text-transform: uppercase;
+    }
+    .didactic {
+      display: inline-block;
+      padding: .22rem .48rem;
+      color: var(--internet);
+      background: rgba(89,199,255,.09);
+      border: 1px solid rgba(89,199,255,.34);
+      border-radius: 6px;
+      font: 900 .57rem var(--mono);
+      letter-spacing: .05em;
+    }
+    .layer-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: .35rem;
+      padding: .25rem .55rem;
+      border: 1px solid currentColor;
+      border-radius: 999px;
+      font: 900 .62rem var(--mono);
+      text-transform: uppercase;
+    }
+    .layer-chip::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+
+    .hero-layout { display: grid; grid-template-columns: 1.08fr .92fr; align-items: center; gap: 2rem; }
+    .hero-visual {
+      min-height: 350px;
+      display: grid;
+      place-items: center;
+      position: relative;
+      isolation: isolate;
+    }
+    .hero-visual::before {
+      content: "";
+      position: absolute;
+      width: 72%;
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(79,224,181,.16), transparent 68%);
+      z-index: -1;
+    }
+    .visual-svg { width: 100%; max-height: 350px; overflow: visible; }
+    .svg-label { fill: var(--muted); font: 800 13px var(--mono); }
+    .svg-title { fill: var(--ink); font: 900 15px var(--display); }
+    .pulse { transform-origin: center; animation: pulse 2.2s ease-in-out infinite; }
+    @keyframes pulse { 50% { opacity: .32; transform: scale(1.03); } }
+
+    .stack {
+      display: grid;
+      gap: .55rem;
+      align-content: center;
+    }
+    .stack-layer {
+      display: grid;
+      grid-template-columns: 128px 1fr auto;
+      align-items: center;
+      gap: .85rem;
+      padding: .76rem 1rem;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-left: 5px solid currentColor;
+      border-radius: 14px;
+    }
+    .stack-layer b { font-size: .92rem; }
+    .stack-layer span { color: var(--muted); font-size: .83rem; }
+    .stack-layer small { font: 800 .59rem var(--mono); }
+    .model-note { margin-top: .75rem; padding: .7rem .85rem; border-radius: 12px; background: rgba(79,224,181,.07); color: #ccebe2; font-size: .82rem; }
+
+    .journey {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(90px, 1fr));
+      gap: .42rem;
+      align-items: stretch;
+      margin-top: 1.1rem;
+    }
+    .journey-step {
+      min-height: 150px;
+      padding: .72rem .55rem;
+      position: relative;
+      text-align: center;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 15px;
+    }
+    .journey-step:not(:last-child)::after {
+      content: "›";
+      position: absolute;
+      right: -.39rem;
+      top: 50%;
+      z-index: 2;
+      color: var(--muted);
+      font-size: 1.5rem;
+      transform: translateY(-50%);
+    }
+    .journey-icon {
+      width: 45px;
+      height: 45px;
+      margin: 0 auto .55rem;
+      display: grid;
+      place-items: center;
+      color: var(--access);
+      background: rgba(79,224,181,.08);
+      border: 1px solid rgba(79,224,181,.32);
+      border-radius: 13px;
+      font: 900 1rem var(--mono);
+    }
+    .journey-step:nth-child(4) .journey-icon,
+    .journey-step:nth-child(5) .journey-icon { color: var(--internet); border-color: rgba(89,199,255,.36); background: rgba(89,199,255,.08); }
+    .journey-step:nth-child(6) .journey-icon { color: var(--transport); border-color: rgba(255,173,92,.36); background: rgba(255,173,92,.08); }
+    .journey-step:nth-child(7) .journey-icon { color: var(--application); border-color: rgba(173,140,255,.36); background: rgba(173,140,255,.08); }
+    .journey-step b { display: block; margin-bottom: .3rem; font-size: .82rem; }
+    .journey-step small { display: block; color: var(--muted); line-height: 1.35; font-size: .67rem; }
+
+    .rssi-scale { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; margin-top: .8rem; }
+    .rssi-zone { padding: .62rem; border-radius: 12px; color: #07111f; text-align: center; font-weight: 900; }
+    .rssi-zone small { display: block; font: 700 .64rem var(--mono); }
+    .rssi-zone.strong { background: var(--green); }
+    .rssi-zone.medium { background: var(--yellow); }
+    .rssi-zone.weak { background: var(--red); }
+
+    .ap-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; margin-top: .75rem; }
+    .ap-card { padding: .7rem; border: 1px solid var(--line); border-radius: 13px; background: #10243a; }
+    .ap-card b, .ap-card span { display: block; }
+    .ap-card b { color: var(--access); }
+    .ap-card code { color: var(--muted); font-size: .69rem; }
+    .roam-rail {
+      height: 62px;
+      margin-top: .7rem;
+      position: relative;
+      border-radius: 14px;
+      background: linear-gradient(90deg, rgba(79,224,181,.18), rgba(89,199,255,.15));
+      overflow: hidden;
+    }
+    .roam-rail::before { content: ""; position: absolute; left: 8%; right: 8%; top: 31px; height: 2px; background: rgba(255,255,255,.2); }
+    .phone-dot {
+      width: 28px; height: 40px; position: absolute; left: 43%; top: 11px;
+      display: grid; place-items: center; border: 2px solid var(--ink); border-radius: 7px;
+      color: var(--bg); background: var(--ink); font: 900 .64rem var(--mono);
+    }
+
+    .route {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: .5rem;
+      margin-top: 1rem;
+    }
+    .route-node { padding: .8rem .55rem; position: relative; text-align: center; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
+    .route-node:not(:last-child)::after { content: "→"; position: absolute; right: -.54rem; top: 50%; z-index: 2; color: var(--internet); transform: translateY(-50%); }
+    .route-node b { display: block; color: var(--internet); }
+    .route-node small { color: var(--muted); font-size: .69rem; }
+
+    .packet {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      align-items: stretch;
+      gap: .55rem;
+      margin-top: .7rem;
+    }
+    .packet-layer { padding: .8rem; text-align: center; border: 1px solid currentColor; border-radius: 13px; background: rgba(255,255,255,.025); }
+    .packet-layer b { display: block; font-size: .84rem; }
+    .packet-layer small { color: var(--muted); font-size: .67rem; }
+
+    .latency-line { display: grid; grid-template-columns: 100px 1fr 100px; align-items: center; gap: .9rem; margin-top: 1rem; }
+    .endpoint { min-height: 88px; display: grid; place-items: center; text-align: center; color: var(--internet); background: var(--panel); border: 1px solid var(--line); border-radius: 15px; font-weight: 900; }
+    .timeline { height: 12px; display: grid; grid-template-columns: .8fr 1.1fr 1.7fr .7fr; gap: 3px; }
+    .timeline span { border-radius: 99px; }
+    .timeline span:nth-child(1) { background: var(--access); }
+    .timeline span:nth-child(2) { background: var(--internet); }
+    .timeline span:nth-child(3) { background: var(--transport); }
+    .timeline span:nth-child(4) { background: var(--application); }
+    .timeline-labels { display: grid; grid-template-columns: .8fr 1.1fr 1.7fr .7fr; gap: 3px; margin-top: .45rem; color: var(--muted); text-align: center; font: 700 .56rem var(--mono); }
+
+    .scenario {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: .8rem;
+      align-items: center;
+      padding: .78rem .9rem;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+    }
+    .scenario + .scenario { margin-top: .52rem; }
+    .scenario p { margin-bottom: 0; font-size: .87rem; }
+    .answer {
+      display: none;
+      grid-column: 1 / -1;
+      margin-top: .15rem;
+    }
+    .scenario.revealed .answer { display: block; animation: enter .25s ease both; }
+    .evidence-stack { display: grid; grid-template-columns: 1fr 1.15fr 1fr; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; }
+    .evidence-part { padding: .68rem .75rem; background: rgba(7,17,31,.5); }
+    .evidence-part + .evidence-part { border-left: 1px solid var(--line); }
+    .evidence-part strong { display: block; margin-bottom: .2rem; font: 900 .61rem var(--mono); text-transform: uppercase; }
+    .evidence-part p { margin: 0; color: var(--muted); font-size: .75rem; }
+    .evidence-part.fact strong { color: var(--green); }
+    .evidence-part.hypothesis strong { color: var(--yellow); }
+    .evidence-part.test strong { color: var(--internet); }
+    .simulation-actions { display: flex; justify-content: flex-end; margin-top: .55rem; }
+
+    .field-prompts { counter-reset: prompt; }
+    .field-prompt {
+      display: grid;
+      grid-template-columns: 43px 1fr;
+      gap: .65rem;
+      align-items: center;
+      padding: .72rem;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+    }
+    .field-prompt::before {
+      counter-increment: prompt;
+      content: counter(prompt);
+      width: 38px; height: 38px; display: grid; place-items: center;
+      color: var(--bg-deep); background: var(--access); border-radius: 11px; font-weight: 900;
+    }
+
+    .method-card strong { display: block; margin-bottom: .4rem; font: 900 .67rem var(--mono); text-transform: uppercase; }
+    .method-card.fact strong { color: var(--green); }
+    .method-card.hypothesis strong { color: var(--yellow); }
+    .method-card.test strong { color: var(--internet); }
+    .arrow-between { color: var(--muted); font-size: 1.4rem; text-align: center; }
+
+    .dashboard {
+      display: grid;
+      grid-template-columns: 1.15fr .85fr;
+      gap: .55rem;
+      min-height: 250px;
+      padding: .7rem;
+      background: #060d17;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+    }
+    .dashboard-map {
+      position: relative;
+      min-height: 220px;
+      overflow: hidden;
+      background:
+        linear-gradient(30deg, transparent 48%, #24425a 49%, #24425a 51%, transparent 52%),
+        linear-gradient(150deg, transparent 45%, #1d384e 46%, #1d384e 49%, transparent 50%),
+        #0d1b2b;
+      border-radius: 11px;
+    }
+    .building { position: absolute; background: #263f53; border: 1px solid #49647a; border-radius: 4px; transform: rotate(-12deg); }
+    .heat { position: absolute; width: 34px; height: 34px; border-radius: 50%; filter: blur(1px); opacity: .82; }
+    .dashboard-side { display: grid; align-content: start; gap: .5rem; }
+    .dash-stat { padding: .6rem; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; font-size: .69rem; }
+    .dash-stat b { display: block; margin-bottom: .16rem; color: var(--internet); }
+
+    .case-reading { display: grid; grid-template-columns: 150px 1fr; gap: 1rem; align-items: stretch; }
+    .meter {
+      min-height: 185px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 17px;
+    }
+    .meter strong { font-size: 2rem; letter-spacing: -.04em; }
+    .meter span { color: var(--muted); font-size: .72rem; }
+    .case-analysis { display: grid; gap: .52rem; }
+    .analysis-row { display: grid; grid-template-columns: 125px 1fr; gap: .7rem; padding: .64rem .75rem; background: rgba(18,38,61,.68); border: 1px solid var(--line); border-radius: 12px; }
+    .analysis-row strong { font: 900 .61rem var(--mono); text-transform: uppercase; }
+    .analysis-row p { margin: 0; color: var(--muted); font-size: .79rem; }
+
+    .compare {
+      display: grid;
+      grid-template-columns: 1fr 70px 1fr;
+      align-items: center;
+      gap: .75rem;
+    }
+    .status-panel { min-height: 160px; display: grid; align-content: center; padding: 1rem; text-align: center; border: 1px solid currentColor; border-radius: 16px; background: rgba(255,255,255,.025); }
+    .status-panel strong { font-size: 1.2rem; }
+    .status-panel small { margin-top: .3rem; color: var(--muted); }
+    .question-mark { width: 56px; height: 56px; display: grid; place-items: center; color: var(--yellow); border: 1px solid currentColor; border-radius: 50%; font: 900 1.4rem var(--mono); }
+
+    .lab-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: .7rem; counter-reset: lab; }
+    .lab-step { min-height: 150px; padding: .85rem; background: var(--panel); border: 1px solid var(--line); border-radius: 15px; }
+    .lab-step::before { counter-increment: lab; content: "0" counter(lab); display: block; margin-bottom: .5rem; color: var(--internet); font: 900 1.25rem var(--mono); }
+
+    .closing-rail { display: grid; grid-template-columns: repeat(3, 1fr); gap: .75rem; margin-top: .8rem; }
+    .closing-card { min-height: 170px; padding: 1rem; position: relative; overflow: hidden; background: var(--panel); border: 1px solid var(--line); border-radius: 17px; }
+    .closing-card::after { content: ""; position: absolute; right: -24px; bottom: -30px; width: 90px; height: 90px; border-radius: 50%; background: currentColor; opacity: .08; }
+    .closing-card .number { display: block; margin-bottom: .55rem; font: 900 2rem var(--mono); }
+
+    .teacher-notes { display: none; }
+    body.notes-open .slide.active .teacher-notes {
+      display: block;
+      width: min(390px, calc(100vw - 30px));
+      max-height: calc(100vh - 96px);
+      overflow: auto;
+      position: fixed;
+      right: 16px;
+      top: 76px;
+      z-index: 80;
+      padding: 1rem;
+      color: #e8eef7;
+      background: rgba(13,28,47,.98);
+      border: 1px solid var(--yellow);
+      border-radius: 15px;
+      box-shadow: var(--shadow);
+    }
+    .teacher-notes h3 { color: var(--yellow); font: 900 .68rem var(--mono); text-transform: uppercase; }
+    .teacher-notes dl { margin: 0; }
+    .teacher-notes dt { margin-top: .55rem; color: var(--internet); font: 900 .59rem var(--mono); text-transform: uppercase; }
+    .teacher-notes dd { margin: .15rem 0 0; color: #c7d5e5; font-size: .76rem; line-height: 1.38; }
+
+    .overview {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 120;
+      padding: 28px;
+      overflow: auto;
+      background: rgba(3,9,20,.98);
+    }
+    body.overview-open .overview { display: block; }
+    .overview-head { max-width: 1180px; margin: 0 auto 1rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+    .overview-head h2 { margin: 0; font-size: 2rem; }
+    .overview-grid { max-width: 1180px; margin: 0 auto; display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: .75rem; }
+    .overview-card { min-height: 112px; padding: .8rem; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 13px; text-align: left; cursor: pointer; }
+    .overview-card:hover { border-color: var(--internet); }
+    .overview-card span { display: block; margin-bottom: .5rem; color: var(--internet); font: 900 .64rem var(--mono); }
+    .overview-card strong { font-size: .82rem; line-height: 1.3; }
+
+    .bottombar {
+      height: 60px;
+      display: grid;
+      grid-template-columns: 126px 1fr auto 126px;
+      align-items: center;
+      gap: .7rem;
+      padding: 0 18px;
+      position: relative;
+      z-index: 40;
+      background: rgba(7,17,31,.96);
+      border-top: 1px solid var(--line);
+    }
+    .slide-indicator { color: var(--muted); text-align: center; font: 900 .72rem var(--mono); }
+    .module-jumps { display: flex; gap: .38rem; }
+    .module-jumps .btn.active { color: var(--bg-deep); background: var(--internet); border-color: var(--internet); }
+    .screen-only { display: initial; }
+
+    @media (max-width: 980px) {
+      .topbar { grid-template-columns: auto 1fr auto; }
+      .brand span, .module-badge { display: none; }
+      .slide { padding-inline: 28px; }
+      .journey { grid-template-columns: repeat(4, 1fr); }
+      .grid-4 { grid-template-columns: repeat(2, 1fr); }
+      .overview-grid { grid-template-columns: repeat(3, 1fr); }
+    }
+    @media (max-width: 720px) {
+      .topbar { padding-inline: 10px; }
+      .top-actions .btn:nth-of-type(2) { display: none; }
+      .slide { padding: 22px 18px; }
+      .hero-layout, .grid-2, .grid-2.equal, .grid-3, .case-reading, .dashboard { grid-template-columns: 1fr; }
+      .journey { grid-template-columns: repeat(2, 1fr); }
+      .packet, .route, .ap-row, .closing-rail, .lab-steps { grid-template-columns: 1fr; }
+      .compare { grid-template-columns: 1fr; }
+      .question-mark { margin: 0 auto; }
+      .evidence-stack { grid-template-columns: 1fr; }
+      .evidence-part + .evidence-part { border-left: 0; border-top: 1px solid var(--line); }
+      .overview-grid { grid-template-columns: 1fr 1fr; }
+      .bottombar { grid-template-columns: 92px 1fr 92px; padding-inline: 8px; }
+      .module-jumps { display: none; }
+    }
+    @media (max-height: 760px) and (min-width: 900px) {
+      .slide { padding-top: 20px; padding-bottom: 20px; }
+      h1 { font-size: clamp(2.7rem, 4.7vw, 4.4rem); }
+      h2 { font-size: clamp(1.85rem, 3.1vw, 2.9rem); }
+      .lead { margin-bottom: .9rem; font-size: 1.05rem; }
+      .card { padding: .78rem; }
+      .journey-step { min-height: 132px; }
+      .hero-visual { min-height: 300px; }
+      .visual-svg { max-height: 300px; }
+      .closing-card { min-height: 145px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        scroll-behavior: auto !important;
+        animation-duration: .001ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: .001ms !important;
+      }
+    }
+
+    @media print {
+      @page { size: A4 landscape; margin: 0; }
+      html, body { width: auto; height: auto; overflow: visible; color: #102033; background: #fff; }
+      body::before, .topbar, .bottombar, .overview, .screen-only, .skip-link, .simulation-actions, .scenario > .btn { display: none !important; }
+      #main { height: auto; }
+      .slide, .slide.active {
+        display: block !important;
+        width: 297mm;
+        height: 210mm;
+        padding: 10mm 13mm;
+        position: relative;
+        overflow: hidden;
+        page-break-after: always;
+        break-after: page;
+        animation: none;
+      }
+      .slide:last-child { page-break-after: auto; break-after: auto; }
+      .slide-inner { width: 100%; min-height: 0; height: 100%; justify-content: flex-start; }
+      h1 { font-size: 28pt; }
+      h2 { font-size: 22pt; }
+      h3 { font-size: 10pt; }
+      p, li { font-size: 8.7pt; line-height: 1.28; }
+      .lead { margin-bottom: 4mm; color: #40566d; font-size: 10pt; }
+      .eyebrow { margin-bottom: 2mm; color: #16795f; }
+      .card, .stack-layer, .journey-step, .route-node, .ap-card, .field-prompt, .lab-step, .closing-card, .meter, .status-panel, .dashboard, .analysis-row, .scenario, .evidence-part {
+        color: #102033;
+        background: #f4f7fa !important;
+        border-color: #aebdca !important;
+        box-shadow: none;
+      }
+      .muted, .tiny, .stack-layer span, .packet-layer small, .journey-step small, .route-node small, .status-panel small, .analysis-row p, .evidence-part p { color: #40566d !important; }
+      .answer { display: block !important; }
+      .scenario .answer { margin-top: 1.5mm; }
+      .teacher-notes {
+        display: block !important;
+        margin-top: auto;
+        padding: 2.3mm 3mm;
+        color: #21354b;
+        background: #fff7e6;
+        border: 1px solid #d3a94d;
+        border-radius: 3mm;
+      }
+      .teacher-notes h3 { display: inline; margin-right: 3mm; color: #875b00; font-size: 6.8pt; }
+      .teacher-notes dl { display: grid; grid-template-columns: auto 1fr auto 1.35fr auto 1.5fr; gap: 1mm 2mm; align-items: start; margin-top: 1mm; }
+      .teacher-notes dt { margin: 0; color: #23658c; font-size: 5.8pt; }
+      .teacher-notes dd { margin: 0; color: #364b61; font-size: 6.2pt; line-height: 1.18; }
+      .hero-visual { min-height: 85mm; }
+      .visual-svg { max-height: 82mm; }
+      .journey-step { min-height: 32mm; }
+      .dashboard { min-height: 58mm; }
+      .dashboard-map { min-height: 52mm; }
+      .closing-card { min-height: 34mm; }
+      .didactic { color: #23658c; border-color: #77a9c8; background: #edf7fc; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Ir para os slides</a>
+
+  <header class="topbar" aria-label="Controles da apresentação">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">S</div>
+      <span>SnIFfer<small>CAMADAS TCP/IP</small></span>
+    </div>
+    <div class="progress-track" aria-hidden="true"><div class="progress-bar" id="progressBar"></div></div>
+    <div class="top-actions">
+      <span class="module-badge" id="moduleBadge">Antes do campo</span>
+      <button class="btn compact" id="overviewButton" type="button" aria-haspopup="dialog" aria-controls="overview">Índice</button>
+      <button class="btn compact" id="notesButton" type="button" aria-pressed="false">Notas</button>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="slide active" data-module="before" aria-labelledby="slide-1-title">
+      <div class="slide-inner">
+        <div class="hero-layout">
+          <div>
+            <p class="eyebrow">Módulo 1 · antes da coleta</p>
+            <h1 id="slide-1-title">Wi-Fi cheio garante internet?</h1>
+            <p class="lead">Da onda ao servidor: como as camadas fazem uma simples resposta chegar ao SnIFfer.</p>
+            <div class="callout"><strong>Pergunta-guia</strong>Se o ícone mostra sinal forte, em que outros lugares a comunicação ainda pode falhar?</div>
+          </div>
+          <div class="hero-visual">
+            <svg class="visual-svg" viewBox="0 0 520 390" role="img" aria-labelledby="hero-title hero-desc">
+              <title id="hero-title">Jornada do celular ao servidor</title>
+              <desc id="hero-desc">Um celular envia ondas a um ponto de acesso, que encaminha o pedido pela Internet até um servidor.</desc>
+              <defs>
+                <linearGradient id="hero-path" x1="0" x2="1"><stop stop-color="#4fe0b5"/><stop offset=".55" stop-color="#59c7ff"/><stop offset="1" stop-color="#ad8cff"/></linearGradient>
+              </defs>
+              <circle class="pulse" cx="140" cy="192" r="86" fill="none" stroke="#4fe0b5" stroke-opacity=".16" stroke-width="2"/>
+              <circle class="pulse" cx="140" cy="192" r="116" fill="none" stroke="#4fe0b5" stroke-opacity=".08" stroke-width="2"/>
+              <path d="M168 192 C255 105 328 278 417 190" fill="none" stroke="url(#hero-path)" stroke-width="5" stroke-linecap="round" stroke-dasharray="8 11"/>
+              <g transform="translate(85 115)">
+                <rect x="0" y="0" width="76" height="146" rx="16" fill="#0d1c2f" stroke="#4fe0b5" stroke-width="3"/>
+                <rect x="10" y="18" width="56" height="98" rx="6" fill="#12263d"/>
+                <circle cx="38" cy="131" r="5" fill="#4fe0b5"/>
+                <path d="M25 64 Q38 50 51 64 M31 71 Q38 64 45 71" fill="none" stroke="#4fe0b5" stroke-width="4" stroke-linecap="round"/>
+              </g>
+              <g transform="translate(227 120)">
+                <path d="M42 110V42 M18 110H66 M28 76H56" stroke="#59c7ff" stroke-width="5" stroke-linecap="round"/>
+                <circle cx="42" cy="37" r="7" fill="#59c7ff"/>
+                <path d="M20 18 Q42 -2 64 18 M10 8 Q42 -22 74 8" fill="none" stroke="#59c7ff" stroke-width="4" stroke-linecap="round"/>
+                <rect x="12" y="108" width="60" height="22" rx="7" fill="#12263d" stroke="#59c7ff"/>
+              </g>
+              <g transform="translate(379 124)">
+                <path d="M30 98H99C119 98 125 67 107 56C110 34 86 21 68 33C52 10 17 22 18 49C-5 56 2 98 30 98Z" fill="#12263d" stroke="#ad8cff" stroke-width="3"/>
+                <rect x="35" y="54" width="55" height="14" rx="5" fill="#ad8cff" opacity=".82"/>
+                <rect x="35" y="74" width="55" height="14" rx="5" fill="#ad8cff" opacity=".52"/>
+              </g>
+              <text x="83" y="292" class="svg-title">celular</text>
+              <text x="229" y="292" class="svg-title">AP + gateway</text>
+              <text x="405" y="292" class="svg-title">servidor</text>
+              <text x="146" y="337" class="svg-label">HTTP sobre TCP/IP pela interface Wi-Fi</text>
+            </svg>
+          </div>
+        </div>
+        <aside class="teacher-notes"><h3>Notas do professor</h3><dl><dt>Tempo</dt><dd>4 min</dd><dt>Pergunta</dt><dd>“Todas as barrinhas” provam acesso à Internet?</dd><dt>Resposta esperada</dt><dd>Não. Elas falam principalmente do enlace de rádio com o AP.</dd></dl></aside>
+      </div>
+    </section>
+
+    <section class="slide" data-module="before" aria-labelledby="slide-2-title">
+      <div class="slide-inner">
+        <p class="eyebrow">Ativação do conhecimento prévio</p>
+        <h2 id="slide-2-title">O mapa simplificado do TCP/IP</h2>
+        <div class="grid-2">
+          <div class="stack" role="img" aria-label="Pilha com as quatro camadas do modelo TCP/IP">
+            <div class="stack-layer application"><b>Aplicação</b><span>O pedido e a resposta HTTP</span><small>204</small></div>
+            <div class="stack-layer transport"><b>Transporte</b><span>Comunicação fim a fim</span><small>TCP</small></div>
+            <div class="stack-layer internet"><b>Internet</b><span>Endereçamento e rotas</span><small>IP</small></div>
+            <div class="stack-layer access"><b>Acesso à Rede</b><span>Rádio + enlace Wi-Fi</span><small>802.11</small></div>
+          </div>
+          <div>
+            <div class="card">
+              <h3>A camada mais próxima do projeto</h3>
+              <p><span class="layer-chip access">Acesso à Rede</span></p>
+              <p>Ela reúne o meio físico — ondas, obstáculos e potência — e o <b>Enlace</b>, que identifica APs e mantém a associação Wi-Fi.</p>
+            </div>
+            <div class="model-note"><b>Importante:</b> Física e Enlace são nomes úteis do modelo OSI; aqui aparecem agrupadas no Acesso à Rede do TCP/IP. Não são modelos idênticos.</div>
+          </div>
+        </div>
+        <aside class="teacher-notes"><h3>Notas do professor</h3><dl><dt>Tempo</dt><dd>5 min</dd><dt>Pergunta</dt><dd>Qual camada adicional é mais diretamente ligada a SSID, BSSID e associação?</dd><dt>Resposta esperada</dt><dd>Enlace, apresentada dentro de Acesso à Rede no TCP/IP.</dd></dl></aside>
+      </div>
+    </section>
+
+    <section class="slide" data-module="before" aria-labelledby="slide-3-title">
+      <div class="slide-inner">
+        <p class="eyebrow">Uma viagem, várias responsabilidades</p>
+        <h2 id="slide-3-title">Do celular ao servidor, em sete estações</h2>
+        <div class="journey" role="img" aria-label="Sete etapas da requisição do SnIFfer">
+          <div class="journey-step"><div class="journey-icon">1</div><b>Celular</b><small>O app inicia o teste pela interface Wi-Fi.</small></div>
+          <div class="journey-step"><div class="journey-icon">2</div><b>Rádio</b><small>O quadro atravessa o ar.</small></div>
+          <div class="journey-step"><div class="journey-icon">3</div><b>AP</b><small>O Android está associado a um BSSID.</small></div>
+          <div class="journey-step"><div class="journey-icon">4</div><b>Gateway</b><small>A porta de saída da rede local.</small></div>
+          <div class="journey-step"><div class="journey-icon">5</div><b>Rota IP</b><small>Roteadores conduzem o pacote.</small></div>
+          <div class="journey-step"><div class="journey-icon">6</div><b>TCP</b><small>Canal fim a fim ao serviço.</small></div>
+          <div class="journey-step"><div class="journey-icon">7</div><b>HTTP 204</b><small>O servidor respondeu sem conteúdo.</small></div>
+        </div>
+        <div class="callout"><strong>Ideia central</strong>Um único resultado final atravessa várias camadas. Por isso, um erro observado não aponta sozinho onde está a causa.</div>
+        <aside class="teacher-notes"><h3>Notas do professor</h3><dl><dt>Tempo</dt><dd>5 min</dd><dt>Pergunta</dt><dd>Qual estação o RSSI observa? E qual confirma que a Aplicação respondeu?</dd><dt>Resposta esperada</dt><dd>Rádio/acesso; a resposta HTTP 204 confirma o percurso completo naquela tentativa.</dd></dl></aside>
+      </div>
+    </section>
+
+    <section class="slide" data-module="before" aria-labelledby="slide-4-title">
+      <div class="slide-inner">
+        <p class="eyebrow">Acesso à Rede · parte física</p>
+        <h2 id="slide-4-title">Rádio, RSSI e obstáculos</h2>
+        <div class="grid-2">
+          <div>
+            <p class="lead">RSSI é um indicador da potência recebida. Números menos negativos representam sinal mais forte.</p>
+            <div class="rssi-scale" aria-label="Faixas de RSSI usadas pelo SnIFfer">
+              <div class="rssi-zone strong">forte<small>≥ −65 dBm</small></div>
+              <div class="rssi-zone medium">fraco<small>−66 a −80</small></div>
+              <div class="rssi-zone weak">muito fraco<small>&lt; −80 dBm</small></div>
+            </div>
+            <p class="tiny">Essas são as faixas de classificação do produto, não leis universais para toda rede.</p>
+          </div>
+          <div class="card">
+            <svg class="visual-svg" viewBox="0 0 520 240" role="img" aria-labelledby="rssi-title rssi-desc">
+              <title id="rssi-title">Propagação do sinal com obstáculo</title>
+              <desc id="rssi-desc">Ondas partem de um ponto de acesso, atravessam uma parede e chegam mais fracas ao celular.</desc>
+              <g transform="translate(45 60)">
+                <path d="M30 116V55 M12 116H48" stroke="#4fe0b5" stroke-width="5" stroke-linecap="round"/>
+                <circle cx="30" cy="48" r="6" fill="#4fe0b5"/>
+                <path d="M8 30Q30 8 52 30 M-3 20Q30-13 63 20" fill="none" stroke="#4fe0b5" stroke-width="4"/>
+              </g>
+              <path d="M115 98Q176 38 237 98 M115 128Q176 68 237 128 M115 158Q176 98 237 158" fill="none" stroke="#4fe0b5" stroke-opacity=".45" stroke-width="4"/>
+              <rect x="255" y="18" width="44" height="204" rx="5" fill="#8e6a4f" stroke="#ffad5c" stroke-width="2"/>
+              <path d="M306 110Q348 69 390 110 M306 143Q348 110 390 143" fill="none" stroke="#ffd166" stroke-opacity=".5" stroke-width="3" stroke-dasharray="7 8"/>
+              <g transform="translate(412 70)">
+                <rect x="0" y="0" width="54" height="103" rx="12" fill="#0d1c2f" stroke="#ffd166" stroke-width="3"/>
+                <circle cx="27" cy="89" r="4" fill="#ffd166"/>
+              </g>
+              <text x="21" y="220" class="svg-label">AP</text>
+              <text x="246" y="236" class="svg-label">parede</text>
+              <text x="402" y="220" class="svg-label">−78 dBm</text>
+            </svg>
+            <span class="didactic">EXEMPLO DIDÁTICO</span>
+          </div>
+        </div>
+        <div class="callout"><strong>Limite da evidência</strong>RSSI forte torna um problema de alcance menos provável naquele instante; não mede ruído, congestionamento, IP ou servidor.</div>
+        <aside class="teacher-notes"><h3>Notas do professor</h3><dl><dt>Tempo</dt><dd>5 min</dd><dt>Pergunta</dt><dd>−55 dBm ou −82 dBm: qual é mais forte?</dd><dt>Resposta esperada</dt><dd>−55 dBm, porque está mais próximo de zero.</dd></dl></aside>
+      </div>
+    </section>
+
+    <section class="slide" data-module="before" aria-labelledby="slide-5-title">
+      <div class="slide-inner">
+        <p class="eyebrow">Acesso à Rede · Enlace</p>
+        <h2 id="slide-5-title">AP, SSID, BSSID, associação e roaming</h2>
+        <div class="grid-2 equal">
+          <div class="card">
+            <span class="layer-chip access">SSID</span>
+            <p>É o nome lógico da rede. Vários pontos de acesso podem anunciar o mesmo SSID.</p>
+            <div class="ap-row" aria-label="Três APs com o mesmo SSID e BSSIDs distintos">
+              <div class="ap-card"><b>IFPB-ALUNOS</b><code>…:01</code></div>
+              <div class="ap-card"><b>IFPB-ALUNOS</b><code>…:02</code></div>
+              <div class="ap-card"><b>IFPB-ALUNOS</b><code>…:03</code></div>
+            </div>
+          </div>
+          <div class="card">
+            <span class="layer-chip access">BSSID</span>
+            <p>Identifica a célula/AP observado. O Android escolhe a qual BSSID se associar.</p>
+            <div class="roam-rail" role="img" aria-label="Celular se deslocando entre dois pontos de acesso">
+              <span class="phone-dot">APP</span>
+            </div>
+            <p class="tiny"><b>Roaming:</b> troca de BSSID durante o deslocamento.</p>
+          </div>
+        </div>
+        <div class="callout"><strong>No SnIFfer</strong>Comparar o BSSID conectado com APs visíveis ajuda a levantar a hipótese de “sticky client”, mas a diferença sozinha não prova a causa.</div>
+        <aside class="teacher-notes"><h3>Notas do professor</h3><dl><dt>Tempo</dt><dd>5 min</dd><dt>Pergunta</dt><dd>Dois APs com mesmo SSID são o mesmo equipamento?</dd><dt>Resposta esperada</dt><dd>Não. O BSSID distingue as células/APs observados.</dd></dl></aside>
+      </div>
+    </section>
+
+    <section class="slide" data-module="before" aria-labelledby="slide-6-title">
+      <div class="slide-inner">
+        <p class="eyebrow">Camada Internet</p>
+        <h2 id="slide-6-title">IP, gateway e roteamento</h2>
+        <p class="lead">Associar ao Wi-Fi abre a porta local. Para chegar ao servidor, o celular ainda precisa de endereço e caminho entre redes.</p>
+        <div class="route" role="img" aria-label="Rota do celular ao servidor">
+          <div class="route-node"><b>Celular</b><small>IP 10.20.5.42</small></div>
+          <div class="route-node"><b>AP</b><small>enlace local</small></div>
+          <div class="route-node"><b>Gateway</b><small>10.20.5.1</small></div>
+          <div class="route-node"><b>Roteadores</b><small>próximos saltos</small></div>
+          <div class="route-node"><b>Servidor</b><small>endereço de destino</small></div>
+        </div>
+        <div class="grid-2 equal" style="margin-top:.75rem">
+          <div class="card"><b class="internet">IP</b><p>Endereça origem e destino para o pacote atravessar redes.</p></div>
+          <div class="card"><b class="internet">Gateway</b><p>É a saída padrão quando o destino não está na rede local.</p></div>
+        </div>
+        <span class="didactic" style="margin-top:.65rem">ENDEREÇOS DE EXEMPLO DIDÁTICO</span>
+        <aside class="teacher-notes"><h3>Notas do professor</h3><dl><dt>Tempo</dt><dd>5 min</dd><dt>Pergunta</dt><dd>O rádio pode estar bom e o gateway indisponível?</dd><dt>Resposta esperada</dt><dd>Sim. São partes diferentes do percurso.</dd></dl></aside>
+      </div>
+    </section>
+
+    <section class="slide" data-module="before" aria-labelledby="slide-7-title">
+      <div class="slide-inner">
+        <p class="eyebrow">Transporte + Aplicação</p>
+        <h2 id="slide-7-title">TCP, porta e HTTP 204</h2>
+        <div class="packet" role="img" aria-label="Encapsulamento simplificado do teste do SnIFfer">
+          <div class="packet-layer access"><b>Wi-Fi</b><small>leva o quadro ao AP</small></div>
+          <div class="packet-layer internet"><b>IP</b><small>leva o pacote ao destino</small></div>
+          <div class="packet-layer transport"><b>TCP</b><small>conversa com a porta 80</small></div>
+          <div class="packet-layer application"><b>HTTP</b><small>GET → resposta 204</small></div>
+        </div>
+        <div class="grid-2 equal" style="margin-top:1rem">
+          <div class="card">
+            <span class="layer-chip transport">Transporte</span>
+            <p>O TCP oferece uma comunicação confiável fim a fim. Perdas podem provocar retransmissões, mas o aplicativo <b>não mede o TCP isoladamente</b>.</p>
+          </div>
+          <div class="card">
+            <span class="layer-chip application">Aplicação</span>
+            <p>O SnIFfer faz um GET HTTP. A resposta <b>204 No Content</b> confirma que o endpoint respondeu pela interface Wi-Fi naquela tentativa.</p>
+          </div>
+        </div>
+        <div class="callout" style="margin-top:.7rem"><strong>Por que não usar apenas ping?</strong>O teste HTTP também ajuda a perceber portais cativos, que podem responder ao acesso mas interceptar a navegação.</div>
+        <aside class="teacher-notes"><h3>Notas do professor</h3><dl><dt>Tempo</dt><dd>5 min</dd><dt>Pergunta</dt><dd>A resposta 204 pertence a qual camada?</dd><dt>Resposta esperada</dt><dd>Aplicação. Ela trafega sobre TCP, IP e Wi-Fi.</dd></dl></aside>
+      </div>
+    </section>
+
+    <section class="slide" data-module="before" aria-labelledby="slide-8-title">
+      <div class="slide-inner">
+        <p class="eyebrow">A medição</p>
+        <h2 id="slide-8-title">O que a latência do SnIFfer inclui?</h2>
+        <div class="latency-line" role="img" aria-label="Latência ponta a ponta entre celular e servidor">
+          <div class="endpoint">celular<br><small>início</small></div>
+          <div>
+            <div class="timeline"><span></span><span></span><span></span><span></span></div>
+            <div class="timeline-labels"><span>rádio</span><span>campus</span><span>Internet/TCP</span><span>servidor</span></div>
+          </div>
+          <div class="endpoint">204<br><small>fim</small></div>
+        </div>
+        <div class="card center" style="margin-top:1rem">
+          <span class="didactic">EXEMPLO DIDÁTICO</span>
+          <p style="margin:.55rem 0 0"><b style="font-size:2rem">42 ms</b><br><span class="muted">tempo total observado, não “tempo do Wi-Fi”</span></p>
+        </div>
+        <div class="callout" style="margin-top:.7rem"><strong>Erro comum</strong>Um número alto permite afirmar “a viagem foi lenta”; não permite dizer, sozinho, em qual trecho ocorreu o atraso.</div>
+        <aside class="teacher-notes"><h3>Notas do professor</h3><dl><dt>Tempo</dt><dd>5 min</dd><dt>Pergunta</dt><dd>42 ms medem apenas o TCP?</dd><dt>Resposta esperada</dt><dd>Não. Medem o teste ponta a ponta, com todas as etapas.</dd></dl></aside>
+      </div>
+    </section>
+
+    <section class="slide" data-module="before" aria-labelledby="slide-9-title">
+      <div class="slide-inner">
+        <p class="eyebrow">Simulação 1 · investigar antes de culpar</p>
+        <h2 id="slide-9-title">Onde o caminho pode ter quebrado?</h2>
+        <div class="scenario">
+          <p><span class="didactic">EXEMPLO DIDÁTICO</span> <b>RSSI −55 dBm, associado, teste TIMEOUT.</b></p>
+          <button class="btn compact primary reveal-button" type="button">Revelar análise</button>
+          <div class="answer">
+            <div class="evidence-stack">
+              <div class="evidence-part fact"><strong>Evidência</strong><p>Sinal forte e associação naquele instante; o endpoint não respondeu em 2 s.</p></div>
+              <div class="evidence-part hypothesis"><strong>Hipóteses possíveis</strong><p>Interferência, gateway/rota, portal, servidor ou falha transitória.</p></div>
+              <div class="evidence-part test"><strong>Próximo teste</strong><p>Repetir; comparar outro aparelho/rede; testar gateway e outro destino.</p></div>
+            </div>
+          </div>
+        </div>
+        <div class="scenario">
+          <p><span class="didactic">EXEMPLO DIDÁTICO</span> <b>RSSI −84 dBm, HTTP 204 em 310 ms.</b></p>
+          <button class="btn compact primary reveal-button" type="button">Revelar análise</button>
+          <div class="answer">
+            <div class="evidence-stack">
+              <div class="evidence-part fact"><strong>Evidência</strong><p>O percurso funcionou, com sinal muito fraco, naquela tentativa.</p></div>
+              <div class="evidence-part hypothesis"><strong>Hipóteses possíveis</strong><p>Área no limite de cobertura; atraso pode ocorrer em vários trechos.</p></div>
+              <div class="evidence-part test"><strong>Próximo teste</strong><p>Medir novamente alguns metros adiante e comparar BSSID/latência.</p></div>
+            </div>
+          </div>
+        </div>
+        <div class="simulation-actions"><button class="btn compact reset-simulation" type="button">Reiniciar simulação</button></div>
+        <aside class="teacher-notes"><h3>Notas do professor</h3><dl><dt>Tempo</dt><dd>7 min</dd><dt>Pergunta</dt><dd>Qual frase é defensável: “o gateway falhou” ou “há timeout apesar do sinal forte”?</dd><dt>Resposta esperada</dt><dd>A segunda. A primeira é hipótese e precisa de outro teste.</dd></dl></aside>
+      </div>
+    </section>
+
+    <section class="slide" data-module="before" aria-labelledby="slide-10-title">
+      <div class="slide-inner">
+        <p class="eyebrow">Desafio de saída</p>
+        <h2 id="slide-10-title">Leve quatro perguntas para o campo</h2>
+        <div class="grid-2 equal field-prompts">
+          <div class="field-prompt"><b>Onde o RSSI muda de faixa?</b></div>
+          <div class="field-prompt"><b>O BSSID muda durante o percurso?</b></div>
+          <div class="field-prompt"><b>Há timeout mesmo com sinal forte?</b></div>
+          <div class="field-prompt"><b>Experiência e Alcançável contam histórias diferentes?</b></div>
+        </div>
+        <div class="callout" style="margin-top:1rem"><strong>Regra do investigador</strong>Registre o que o app mostrou. Guarde a explicação como hipótese até comparar mais evidências.</div>
+        <div class="center screen-only" style="margin-top:1rem"><button class="btn primary" type="button" data-go="10">Abrir aula “Depois do campo” →</button></div>
+        <aside class="teacher-notes"><h3>Notas do professor</h3><dl><dt>Tempo</dt><dd>4 min</dd><dt>Pergunta</dt><dd>O que o grupo deve observar além da cor?</dd><dt>Resposta esperada</dt><dd>RSSI, resultado/latência, BSSID, associação e diferença entre camadas.</dd></dl></aside>
+      </div>
+    </section>
+
+    <section class="slide after-accent" data-module="after" aria-labelledby="slide-11-title">
+      <div class="slide-inner">
+        <div class="hero-layout">
+          <div>
+            <p class="eyebrow">Módulo 2 · depois da coleta</p>
+            <h2 id="slide-11-title" style="font-size:clamp(2.8rem,5.3vw,5.2rem)">Agora temos evidências.</h2>
+            <p class="lead">O mapa deixa de ser um conjunto de cores e vira uma investigação: o que sabemos, o que suspeitamos e o que ainda precisamos testar?</p>
+            <div class="callout"><strong>Mudança de postura</strong>Antes do campo, prevemos. Depois do campo, confrontamos as previsões com dados reais.</div>
+          </div>
+          <div class="hero-visual">
+            <svg class="visual-svg" viewBox="0 0 520 390" role="img" aria-labelledby="evidence-title evidence-desc">
+              <title id="evidence-title">Lupa sobre mapa de cobertura</title>
+              <desc id="evidence-desc">Pontos verdes, amarelos e vermelhos em um mapa são examinados por uma lupa.</desc>
+              <rect x="48" y="52" width="360" height="250" rx="24" fill="#0d1c2f" stroke="#294560" stroke-width="3"/>
+              <path d="M80 122L198 72L302 131L386 88 M71 236L166 169L255 218L394 170" fill="none" stroke="#294560" stroke-width="7" stroke-linecap="round"/>
+              <g opacity=".92">
+                <circle cx="120" cy="118" r="18" fill="#49d17d"/><circle cx="186" cy="175" r="21" fill="#ffd166"/>
+                <circle cx="257" cy="127" r="17" fill="#ff6675"/><circle cx="319" cy="207" r="20" fill="#49d17d"/>
+                <circle cx="362" cy="145" r="14" fill="#ff6675"/><circle cx="136" cy="242" r="15" fill="#59c7ff"/>
+              </g>
+              <circle cx="319" cy="207" r="79" fill="#07111f" fill-opacity=".18" stroke="#59c7ff" stroke-width="8"/>
+              <path d="M376 264L454 342" stroke="#59c7ff" stroke-width="18" stroke-linecap="round"/>
+              <text x="73" y="335" class="svg-label">dados → padrões → hipóteses → novos testes</text>
+            </svg>
+          </div>
+        </div>
+        <aside class="teacher-notes"><h3>Notas do professor</h3><dl><dt>Tempo</dt><dd>3 min</dd><dt>Pergunta</dt><dd>O que mudou desde a primeira aula?</dd><dt>Resposta esperada</dt><dd>Agora há medições da turma para comparar com as hipóteses.</dd></dl></aside>
+      </div>
+    </section>
+
+    <section class="slide after-accent" data-module="after" aria-labelledby="slide-12-title">
+      <div class="slide-inner">
+        <p class="eyebrow">Método de diagnóstico</p>
+        <h2 id="slide-12-title">Evidência, hipótese e comprovação</h2>
+        <div class="grid-3">
+          <div class="card method-card fact"><strong>1 · Evidência</strong><p>O que foi observado ou calculado.</p><p class="tiny">“RSSI −82 dBm e HTTP 204 em 310 ms.”</p><span class="didactic">EXEMPLO DIDÁTICO</span></div>
+          <div class="card method-card hypothesis"><strong>2 · Hipótese</strong><p>Uma explicação compatível com os dados.</p><p class="tiny">“Pode ser limite de cobertura.”</p><span class="didactic">EXEMPLO DIDÁTICO</span></div>
+          <div class="card method-card test"><strong>3 · Comprovação</strong><p>Novas medições que tentam derrubar ou fortalecer a hipótese.</p><p class="tiny">“Repetir em outras posições e aparelhos.”</p><span class="didactic">EXEMPLO DIDÁTICO</span></div>
+        </div>
+        <div class="callout" style="margin-top:1rem"><strong>Troca de linguagem</strong>Em vez de “a camada X quebrou”, diga “os dados tornam X uma hipótese; o próximo teste será Y”.</div>
+        <aside class="teacher-notes"><h3>Notas do professor</h3><dl><dt>Tempo</dt><dd>5 min</dd><dt>Pergunta</dt><dd>Uma única coleta comprova a causa de uma falha?</dd><dt>Resposta esperada</dt><dd>Em geral, não. Ela produz evidências para hipóteses e novos testes.</dd></dl></aside>
+      </div>
+    </section>
+
+    <section class="slide after-accent" data-module="after" aria-labelledby="slide-13-title">
+      <div class="slide-inner">
+        <p class="eyebrow">Dashboard do projeto</p>
+        <h2 id="slide-13-title">Como ler o mapa e o relatório</h2>
+        <div class="grid-2">
+          <div class="dashboard" role="img" aria-label="Miniatura conceitual do dashboard com mapa e relatório">
+            <div class="dashboard-map">
+              <span class="building" style="left:12%;top:18%;width:36%;height:30%"></span>
+              <span class="building" style="left:42%;top:51%;width:42%;height:24%"></span>
+              <span class="heat" style="left:20%;top:28%;background:var(--green)"></span>
+              <span class="heat" style="left:35%;top:42%;background:var(--yellow)"></span>
+              <span class="heat" style="left:58%;top:57%;background:var(--red)"></span>
+              <span class="heat" style="left:72%;top:37%;background:var(--green)"></span>
+            </div>
+            <div class="dashboard-side">
+              <div class="dash-stat"><b>CAMADA</b>Experiência</div>
+              <div class="dash-stat"><b>CÉLULA</b>3 m · maioria conservadora</div>
+              <div class="dash-stat"><b>REDE</b>teste direto × presunção</div>
+              <div class="dash-stat"><b>FILTROS</b>aluno · hora · andar · GPS</div>
+            </div>
+          </div>
+          <div>
+            <div class="card">
+              <h3>Experiência</h3>
+              <p>Classifica o que a rede conectada entregou: combina RSSI com resultado/latência do teste.</p>
+            </div>
+            <div class="card" style="margin-top:.6rem">
+              <h3>Alcançável</h3>
+              <p>Mostra a melhor rede aberta audível com Internet confirmada; não inventa latência para AP não conectado.</p>
+            </div>
+            <p class="tiny" style="margin-top:.6rem">O mapa agrega medições em células de 3 m. Empates escolhem a classificação mais conservadora.</p>
+          </div>
+        </div>
+        <aside class="teacher-notes"><h3>Notas do professor</h3><dl><dt>Tempo</dt><dd>5 min</dd><dt>Pergunta</dt><dd>Experiência e Alcançável respondem à mesma pergunta?</dd><dt>Resposta esperada</dt><dd>Não. Uma mostra o que foi usado; a outra, a melhor rede aberta confirmada e audível.</dd></dl></aside>
+      </div>
+    </section>
+
+    <section class="slide after-accent" data-module="after" aria-labelledby="slide-14-title">
+      <div class="slide-inner">
+        <p class="eyebrow">Caso A</p>
+        <h2 id="slide-14-title">RSSI forte com timeout</h2>
+        <div class="case-reading">
+          <div class="meter"><strong class="green">−52 dBm</strong><span>RSSI forte</span><strong class="red" style="font-size:1.15rem;margin-top:.6rem">TIMEOUT</strong><span class="didactic" style="margin-top:.55rem">EXEMPLO DIDÁTICO</span></div>
+          <div class="case-analysis">
+            <div class="analysis-row"><strong class="green">Evidência</strong><p>O sinal recebido estava forte e a resposta 204 não chegou antes do limite de 2 s.</p></div>
+            <div class="analysis-row"><strong class="yellow">Hipóteses</strong><p>Interferência/perda no enlace, configuração IP, gateway, rota, portal, endpoint ou evento transitório.</p></div>
+            <div class="analysis-row"><strong class="internet">Próximo teste</strong><p>Repetir no mesmo ponto; comparar outro dispositivo/rede; verificar gateway e outro destino.</p></div>
+            <div class="callout"><strong>O que não dizer</strong>“A camada de acesso está perfeita” ou “o gateway está com defeito”. Os dados ainda não isolam a causa.</div>
+          </div>
+        </div>
+        <aside class="teacher-notes"><h3>Notas do professor</h3><dl><dt>Tempo</dt><dd>5 min</dd><dt>Pergunta</dt><dd>O que o RSSI forte permite descartar?</dd><dt>Resposta esperada</dt><dd>Nada com certeza; apenas reduz a suspeita de alcance fraco naquele instante.</dd></dl></aside>
+      </div>
+    </section>
+
+    <section class="slide after-accent" data-module="after" aria-labelledby="slide-15-title">
+      <div class="slide-inner">
+        <p class="eyebrow">Caso B</p>
+        <h2 id="slide-15-title">RSSI fraco com HTTP 204</h2>
+        <div class="case-reading">
+          <div class="meter"><strong class="red">−82 dBm</strong><span>RSSI muito fraco</span><strong class="green" style="font-size:1.15rem;margin-top:.6rem">204 · 310 ms</strong><span class="didactic" style="margin-top:.55rem">EXEMPLO DIDÁTICO</span></div>
+          <div class="case-analysis">
+            <div class="analysis-row"><strong class="green">Evidência</strong><p>O servidor respondeu naquela tentativa, apesar do sinal muito fraco; a experiência tende a vermelho pela matriz.</p></div>
+            <div class="analysis-row"><strong class="yellow">Hipóteses</strong><p>O ponto pode estar no limite da cobertura; atraso também pode vir de outros trechos do caminho.</p></div>
+            <div class="analysis-row"><strong class="internet">Próximo teste</strong><p>Comparar medições vizinhas, repetições, BSSID e comportamento ao caminhar.</p></div>
+            <div class="callout"><strong>O que não dizer</strong>“Qualquer passo causará desconexão”. Isso é uma previsão testável, não uma evidência já obtida.</div>
+          </div>
+        </div>
+        <aside class="teacher-notes"><h3>Notas do professor</h3><dl><dt>Tempo</dt><dd>5 min</dd><dt>Pergunta</dt><dd>204 significa que a rede continuará funcionando?</dd><dt>Resposta esperada</dt><dd>Não. Confirma apenas a tentativa registrada.</dd></dl></aside>
+      </div>
+    </section>
+
+    <section class="slide after-accent" data-module="after" aria-labelledby="slide-16-title">
+      <div class="slide-inner">
+        <p class="eyebrow">Caso C</p>
+        <h2 id="slide-16-title">Experiência vermelha × Alcançável verde</h2>
+        <div class="compare">
+          <div class="status-panel red"><span>CAMADA</span><strong>Experiência</strong><b>VERMELHA</b><small>A rede conectada entregou uma experiência ruim.</small></div>
+          <div class="question-mark" aria-hidden="true">?</div>
+          <div class="status-panel green"><span>CAMADA</span><strong>Alcançável</strong><b>VERDE</b><small>Havia rede aberta confirmada com sinal forte audível.</small></div>
+        </div>
+        <span class="didactic" style="margin-top:.65rem">EXEMPLO DIDÁTICO</span>
+        <div class="evidence-stack" style="margin-top:.7rem">
+          <div class="evidence-part fact"><strong>Evidência</strong><p>As duas camadas divergem no mesmo local/período.</p></div>
+          <div class="evidence-part hypothesis"><strong>Hipóteses possíveis</strong><p>Escolha de rede, associação, roaming, AP alternativo ou diferença de BSSID.</p></div>
+          <div class="evidence-part test"><strong>Próximo teste</strong><p>Conferir SSID/BSSID/origem do veredito e repetir a associação.</p></div>
+        </div>
+        <aside class="teacher-notes"><h3>Notas do professor</h3><dl><dt>Tempo</dt><dd>5 min</dd><dt>Pergunta</dt><dd>Essa divergência prova falha de roaming?</dd><dt>Resposta esperada</dt><dd>Não. Roaming é uma hipótese entre outras; BSSID e novo teste ajudam a separar.</dd></dl></aside>
+      </div>
+    </section>
+
+    <section class="slide after-accent" data-module="after" aria-labelledby="slide-17-title">
+      <div class="slide-inner">
+        <p class="eyebrow">Caso D</p>
+        <h2 id="slide-17-title">AP audível que não associou</h2>
+        <div class="grid-2">
+          <div class="card center">
+            <svg class="visual-svg" viewBox="0 0 420 220" role="img" aria-labelledby="assoc-title assoc-desc">
+              <title id="assoc-title">Associação Wi-Fi não concluída</title>
+              <desc id="assoc-desc">Celular e ponto de acesso estão visíveis, mas o enlace entre eles aparece interrompido.</desc>
+              <rect x="38" y="50" width="68" height="126" rx="14" fill="#0d1c2f" stroke="#a6b0bb" stroke-width="3"/>
+              <circle cx="72" cy="158" r="5" fill="#a6b0bb"/>
+              <path d="M290 170V91 M260 170H320 M275 122H305" stroke="#4fe0b5" stroke-width="6" stroke-linecap="round"/>
+              <circle cx="290" cy="82" r="8" fill="#4fe0b5"/>
+              <path d="M263 54Q290 28 317 54 M247 38Q290-4 333 38" fill="none" stroke="#4fe0b5" stroke-width="4"/>
+              <path d="M121 111H247" stroke="#a6b0bb" stroke-width="5" stroke-dasharray="10 10"/>
+              <path d="M174 85L200 137 M200 85L174 137" stroke="#ff6675" stroke-width="8" stroke-linecap="round"/>
+              <text x="135" y="204" class="svg-label">SEM_ASSOCIAÇÃO</text>
+            </svg>
+            <span class="didactic">EXEMPLO DIDÁTICO</span>
+          </div>
+          <div>
+            <div class="analysis-row"><strong class="green">Evidência</strong><p>O AP foi ouvido, mas o Android não concluiu a associação durante a tentativa.</p></div>
+            <div class="analysis-row" style="margin-top:.55rem"><strong class="yellow">Não prova</strong><p>Que o AP esteja sem Internet. Sem associação, o teste HTTP não alcançou esse AP.</p></div>
+            <div class="analysis-row" style="margin-top:.55rem"><strong class="internet">Investigar</strong><p>Sinal durante a negociação, política do Android, lotação, autenticação e repetição do teste.</p></div>
+          </div>
+        </div>
+        <aside class="teacher-notes"><h3>Notas do professor</h3><dl><dt>Tempo</dt><dd>5 min</dd><dt>Pergunta</dt><dd>Por que “não associou” não é igual a “sem Internet”?</dd><dt>Resposta esperada</dt><dd>Porque o teste nem chegou a usar aquele AP para consultar o servidor.</dd></dl></aside>
+      </div>
+    </section>
+
+    <section class="slide after-accent" data-module="after" aria-labelledby="slide-18-title">
+      <div class="slide-inner">
+        <p class="eyebrow">Simulação 2 · trabalho em grupos</p>
+        <h2 id="slide-18-title">Plantão da rede</h2>
+        <div class="scenario">
+          <p><span class="didactic">EXEMPLO DIDÁTICO</span> <b>RSSI −76 dBm · TIMEOUT · Experiência vermelha · Alcançável verde · BSSIDs diferentes.</b></p>
+          <button class="btn compact primary reveal-button" type="button">Mostrar roteiro</button>
+          <div class="answer">
+            <div class="evidence-stack">
+              <div class="evidence-part fact"><strong>Evidência</strong><p>Sinal fraco no AP conectado, timeout e alternativa aberta confirmada.</p></div>
+              <div class="evidence-part hypothesis"><strong>Hipóteses possíveis</strong><p>Seleção/roaming, enlace instável ou falha além do AP conectado.</p></div>
+              <div class="evidence-part test"><strong>Próximo teste</strong><p>Reassociar, anotar o novo BSSID e repetir sem sair do ponto.</p></div>
+            </div>
+          </div>
+        </div>
+        <div class="grid-4" style="margin-top:.7rem">
+          <div class="card"><b class="green">1 · Camadas</b><p class="tiny">Quais podem estar envolvidas?</p></div>
+          <div class="card"><b class="green">2 · Evidência</b><p class="tiny">Qual dado sustenta sua fala?</p></div>
+          <div class="card"><b class="yellow">3 · Limite</b><p class="tiny">O que ainda não sabemos?</p></div>
+          <div class="card"><b class="internet">4 · Teste</b><p class="tiny">Como reduzir a dúvida?</p></div>
+        </div>
+        <div class="simulation-actions"><button class="btn compact reset-simulation" type="button">Reiniciar simulação</button></div>
+        <aside class="teacher-notes"><h3>Notas do professor</h3><dl><dt>Tempo</dt><dd>7 min</dd><dt>Pergunta</dt><dd>Peça uma frase com “evidência”, “hipótese” e “próximo teste”.</dd><dt>Resposta esperada</dt><dd>Não há resposta única; a qualidade está em citar dados e reconhecer limites.</dd></dl></aside>
+      </div>
+    </section>
+
+    <section class="slide after-accent" data-module="after" aria-labelledby="slide-19-title">
+      <div class="slide-inner">
+        <p class="eyebrow">Laboratório real</p>
+        <h2 id="slide-19-title">Agora, os CSVs da turma</h2>
+        <p class="lead">Carregue os arquivos no dashboard. Aqui não há resposta pronta: os achados dependem da coleta realizada.</p>
+        <div class="lab-steps">
+          <div class="lab-step"><h3>Procure divergências</h3><p>Onde Experiência e Alcançável apresentam cores diferentes?</p></div>
+          <div class="lab-step"><h3>Cheque a origem</h3><p>Quais APs foram testados por BSSID, presumidos por SSID, não associados ou não testados?</p></div>
+          <div class="lab-step"><h3>Escreva o diagnóstico</h3><p>Uma evidência, uma hipótese, uma limitação e um próximo teste.</p></div>
+        </div>
+        <div class="callout" style="margin-top:.8rem"><strong>Filtros antes da conclusão</strong>Confira aluno, horário, pavimento e precisão GPS. Uma célula com uma amostra é medição; não é consenso da turma.</div>
+        <aside class="teacher-notes"><h3>Notas do professor</h3><dl><dt>Tempo</dt><dd>7 min</dd><dt>Pergunta</dt><dd>Qual padrão real merece uma nova coleta?</dd><dt>Resposta esperada</dt><dd>Escolha construída a partir do dashboard; exigir evidência e teste proposto.</dd></dl></aside>
+      </div>
+    </section>
+
+    <section class="slide after-accent" data-module="after" aria-labelledby="slide-20-title">
+      <div class="slide-inner">
+        <p class="eyebrow">Fechamento</p>
+        <h2 id="slide-20-title">Por que saber redes importa?</h2>
+        <p class="lead">Camadas transformam “a Internet caiu” em perguntas que podem ser investigadas.</p>
+        <div class="closing-rail">
+          <div class="closing-card access"><span class="number">01</span><h3>Observar</h3><p class="muted">Ler RSSI, associação, BSSID, resposta e latência sem misturar o que cada dado mede.</p></div>
+          <div class="closing-card yellow"><span class="number">02</span><h3>Raciocinar</h3><p class="muted">Separar evidência de hipótese e reconhecer o limite de uma medição.</p></div>
+          <div class="closing-card internet"><span class="number">03</span><h3>Agir</h3><p class="muted">Propor testes, melhorar infraestrutura e comunicar problemas de forma profissional.</p></div>
+        </div>
+        <div class="callout" style="margin-top:.85rem"><strong>Saída em uma frase</strong>“O dado mostra ______; uma hipótese é ______; para verificar, eu faria ______.”</div>
+        <div class="center screen-only" style="margin-top:.8rem"><button class="btn secondary" type="button" data-go="0">↺ Reiniciar percurso</button></div>
+        <aside class="teacher-notes"><h3>Notas do professor</h3><dl><dt>Tempo</dt><dd>3 min</dd><dt>Pergunta</dt><dd>Complete a frase de saída com um achado da turma.</dd><dt>Resposta esperada</dt><dd>Resposta aberta, desde que diferencie dado, hipótese e teste.</dd></dl></aside>
+      </div>
+    </section>
+  </main>
+
+  <div class="overview" id="overview" role="dialog" aria-modal="true" aria-labelledby="overviewTitle" hidden>
+    <div class="overview-head">
+      <h2 id="overviewTitle">Índice das duas aulas</h2>
+      <button class="btn" id="closeOverview" type="button">Fechar</button>
+    </div>
+    <div class="overview-grid" id="overviewGrid"></div>
+  </div>
+
+  <footer class="bottombar">
+    <button class="btn compact" id="previousButton" type="button">← Anterior</button>
+    <div class="slide-indicator" id="slideIndicator" aria-live="polite">01 / 20</div>
+    <div class="module-jumps" aria-label="Saltar entre módulos">
+      <button class="btn compact active" type="button" data-go="0">Antes do campo</button>
+      <button class="btn compact" type="button" data-go="10">Depois do campo</button>
+    </div>
+    <button class="btn compact primary" id="nextButton" type="button">Próximo →</button>
+  </footer>
+
+  <script>
+    (function () {
+      "use strict";
+
+      var slides = Array.from(document.querySelectorAll(".slide"));
+      var previousButton = document.getElementById("previousButton");
+      var nextButton = document.getElementById("nextButton");
+      var slideIndicator = document.getElementById("slideIndicator");
+      var progressBar = document.getElementById("progressBar");
+      var moduleBadge = document.getElementById("moduleBadge");
+      var notesButton = document.getElementById("notesButton");
+      var overview = document.getElementById("overview");
+      var overviewButton = document.getElementById("overviewButton");
+      var closeOverview = document.getElementById("closeOverview");
+      var overviewGrid = document.getElementById("overviewGrid");
+      var current = 0;
+      var lastFocused = null;
+
+      function titleOf(slide) {
+        var title = slide.querySelector("h1, h2");
+        return title ? title.textContent.trim() : "Slide";
+      }
+
+      function update() {
+        slides.forEach(function (slide, index) {
+          slide.classList.toggle("active", index === current);
+          slide.setAttribute("aria-hidden", index === current ? "false" : "true");
+        });
+        var after = slides[current].dataset.module === "after";
+        slideIndicator.textContent = String(current + 1).padStart(2, "0") + " / " + slides.length;
+        progressBar.style.width = ((current + 1) / slides.length * 100) + "%";
+        moduleBadge.textContent = after ? "Depois do campo" : "Antes do campo";
+        moduleBadge.classList.toggle("after", after);
+        previousButton.disabled = current === 0;
+        nextButton.disabled = current === slides.length - 1;
+        document.querySelectorAll(".module-jumps [data-go]").forEach(function (button) {
+          button.classList.toggle("active", Number(button.dataset.go) === (after ? 10 : 0));
+        });
+        document.title = String(current + 1).padStart(2, "0") + " · " + titleOf(slides[current]) + " | SnIFfer";
+      }
+
+      function goTo(index) {
+        var target = Math.max(0, Math.min(index, slides.length - 1));
+        current = target;
+        closeOverviewPanel();
+        update();
+        document.getElementById("main").focus({ preventScroll: true });
+      }
+
+      function resetSlide(slide) {
+        slide.querySelectorAll(".scenario").forEach(function (scenario) {
+          scenario.classList.remove("revealed");
+        });
+      }
+
+      function buildOverview() {
+        slides.forEach(function (slide, index) {
+          var button = document.createElement("button");
+          var number = document.createElement("span");
+          var title = document.createElement("strong");
+          button.type = "button";
+          button.className = "overview-card";
+          number.textContent = String(index + 1).padStart(2, "0") + " · " + (slide.dataset.module === "after" ? "DEPOIS" : "ANTES");
+          title.textContent = titleOf(slide);
+          button.append(number, title);
+          button.addEventListener("click", function () { goTo(index); });
+          overviewGrid.appendChild(button);
+        });
+      }
+
+      function openOverviewPanel() {
+        lastFocused = document.activeElement;
+        overview.hidden = false;
+        document.body.classList.add("overview-open");
+        closeOverview.focus();
+      }
+
+      function closeOverviewPanel() {
+        if (overview.hidden) return;
+        document.body.classList.remove("overview-open");
+        overview.hidden = true;
+        if (lastFocused) lastFocused.focus();
+      }
+
+      previousButton.addEventListener("click", function () { goTo(current - 1); });
+      nextButton.addEventListener("click", function () { goTo(current + 1); });
+      notesButton.addEventListener("click", function () {
+        var open = document.body.classList.toggle("notes-open");
+        notesButton.setAttribute("aria-pressed", String(open));
+      });
+      overviewButton.addEventListener("click", openOverviewPanel);
+      closeOverview.addEventListener("click", closeOverviewPanel);
+
+      document.querySelectorAll("[data-go]").forEach(function (button) {
+        button.addEventListener("click", function () { goTo(Number(button.dataset.go)); });
+      });
+      document.querySelectorAll(".reveal-button").forEach(function (button) {
+        button.addEventListener("click", function () {
+          var scenario = button.closest(".scenario");
+          scenario.classList.add("revealed");
+          button.textContent = "Análise revelada";
+          button.disabled = true;
+        });
+      });
+      document.querySelectorAll(".reset-simulation").forEach(function (button) {
+        button.addEventListener("click", function () {
+          var slide = button.closest(".slide");
+          resetSlide(slide);
+          slide.querySelectorAll(".reveal-button").forEach(function (reveal) {
+            reveal.textContent = reveal.closest(".slide").dataset.module === "after" ? "Mostrar roteiro" : "Revelar análise";
+            reveal.disabled = false;
+          });
+          slide.querySelector(".reveal-button").focus();
+        });
+      });
+
+      document.addEventListener("keydown", function (event) {
+        if (!overview.hidden) {
+          if (event.key === "Escape") closeOverviewPanel();
+          return;
+        }
+        if (event.key === "ArrowRight" || event.key === "PageDown") {
+          event.preventDefault();
+          goTo(current + 1);
+        }
+        if (event.key === "ArrowLeft" || event.key === "PageUp") {
+          event.preventDefault();
+          goTo(current - 1);
+        }
+        if (event.key.toLowerCase() === "n") notesButton.click();
+        if (event.key.toLowerCase() === "i") openOverviewPanel();
+        if (event.key === "Home") goTo(0);
+        if (event.key === "End") goTo(slides.length - 1);
+        if (event.key === "Escape") {
+          document.body.classList.remove("notes-open");
+          notesButton.setAttribute("aria-pressed", "false");
+        }
+      });
+
+      document.getElementById("main").setAttribute("tabindex", "-1");
+      buildOverview();
+      update();
+    }());
+  </script>
+</body>
+</html>

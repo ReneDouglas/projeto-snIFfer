@@ -1,6 +1,7 @@
 package br.edu.ifpb.sniffer.coleta
 
 import android.content.Context
+import android.net.MacAddress
 import android.net.wifi.WifiManager
 import android.net.wifi.WifiNetworkSuggestion
 import android.os.Build
@@ -42,12 +43,17 @@ class SugestorRedes(contexto: Context) {
     private var sugestoesAtuais: List<WifiNetworkSuggestion> = emptyList()
     private var ssidsRegistrados: Set<String> = emptySet()
     private var ultimaTentativaMs = 0L
+    private var foco: RedeAberta? = null
 
     fun atualizar(abertas: List<RedeAberta>) {
         for (rede in abertas) {
             if (rede.ssid.isBlank()) continue
             if (!conhecidas.containsKey(rede.ssid)) conhecidas[rede.ssid] = rede
         }
+
+        // Durante a janela guiada, a lista normal nao pode desfazer o foco no AP
+        // atual. Ainda acumulamos as redes vistas para restaura-las no final.
+        if (foco != null) return
 
         // Nada mudou e o que esta registrado ja cobre tudo que se conhece.
         if (ssidsRegistrados == conhecidas.keys) return
@@ -60,7 +66,29 @@ class SugestorRedes(contexto: Context) {
         if (agora - ultimaTentativaMs < INTERVALO_TENTATIVA_MS) return
         ultimaTentativaMs = agora
 
-        val lista = conhecidas.values.mapNotNull { sugestaoDe(it) }
+        registrar(conhecidas.values.toList(), fixarBssid = false)
+    }
+
+    /**
+     * Orienta o Android para um AP especifico da fila. Ainda e uma sugestao: o
+     * sistema pode recusar ou escolher nao associar, e esse caso vira
+     * SEM_ASSOCIACAO depois de 20 segundos.
+     */
+    fun focar(rede: RedeAberta) {
+        if (foco?.bssid.equals(rede.bssid, ignoreCase = true)) return
+        foco = rede
+        registrar(listOf(rede), fixarBssid = true)
+    }
+
+    /** Volta a sugerir a uniao das redes conhecidas depois da parada guiada. */
+    fun liberarFoco() {
+        if (foco == null) return
+        foco = null
+        registrar(conhecidas.values.toList(), fixarBssid = false)
+    }
+
+    private fun registrar(redes: List<RedeAberta>, fixarBssid: Boolean) {
+        val lista = redes.mapNotNull { sugestaoDe(it, fixarBssid) }
         if (lista.isEmpty()) return
 
         // O sistema recusa duplicatas, entao remove-se o conjunto anterior antes
@@ -77,17 +105,24 @@ class SugestorRedes(contexto: Context) {
             // getSsid() so existe na API 30 e lancaria NoSuchMethodError no
             // Android 10 -- dentro do laco de coleta, o que zeraria a sessao
             // inteira sem nada visivel na tela.
-            ssidsRegistrados = conhecidas.keys.toSet()
+            ssidsRegistrados = redes.map { it.ssid }.toSet()
             Log.d(TAG, "${lista.size} redes abertas sugeridas")
         } else {
             Log.w(TAG, "Sugestao de redes recusada (status=$status)")
         }
     }
 
-    private fun sugestaoDe(rede: RedeAberta): WifiNetworkSuggestion? {
+    private fun sugestaoDe(rede: RedeAberta, fixarBssid: Boolean): WifiNetworkSuggestion? {
         val construtor = WifiNetworkSuggestion.Builder()
             .setSsid(rede.ssid)
             .setIsAppInteractionRequired(false)
+
+        if (fixarBssid) {
+            val configurado = runCatching {
+                construtor.setBssid(MacAddress.fromString(rede.bssid))
+            }.onFailure { Log.w(TAG, "BSSID invalido para sugestao guiada", it) }
+            if (configurado.isFailure) return null
+        }
 
         // setIsEnhancedOpen existe desde a API 29, junto com o proprio Builder.
         if (rede.ehOwe) construtor.setIsEnhancedOpen(true)
@@ -122,6 +157,7 @@ class SugestorRedes(contexto: Context) {
     fun limpar() {
         remover()
         conhecidas.clear()
+        foco = null
         ultimaTentativaMs = 0L
     }
 

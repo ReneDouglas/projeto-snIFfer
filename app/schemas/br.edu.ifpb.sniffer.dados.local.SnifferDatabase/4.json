@@ -1,0 +1,460 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 4,
+    "identityHash": "bbc0516644ea11c881081c3e3f1acf55",
+    "entities": [
+      {
+        "tableName": "pontos",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `idAluno` TEXT NOT NULL, `idDispositivo` TEXT NOT NULL, `sessaoId` INTEGER NOT NULL, `timestampMillis` INTEGER NOT NULL, `dataLocal` TEXT NOT NULL, `hora` INTEGER NOT NULL, `latitude` REAL NOT NULL, `longitude` REAL NOT NULL, `precisaoM` REAL NOT NULL, `andar` TEXT NOT NULL, `wifiConectado` INTEGER NOT NULL, `ssid` TEXT, `bssid` TEXT, `rssi` INTEGER, `frequenciaMhz` INTEGER, `canal` INTEGER, `linkSpeedMbps` INTEGER, `melhorBssidVisivel` TEXT, `melhorRssiVisivel` INTEGER, `deltaSticky` INTEGER, `qtdApsVisiveis` INTEGER NOT NULL, `latenciaMs` INTEGER, `resultadoTeste` TEXT NOT NULL, `redesAbertas` INTEGER NOT NULL, `redesAbertasDetalhe` TEXT NOT NULL, `melhorAbertaSsid` TEXT, `melhorAbertaBssid` TEXT, `melhorAbertaRssi` INTEGER, `melhorAbertaVeredito` TEXT NOT NULL, `veredictoOrigem` TEXT NOT NULL, `classificacao` TEXT NOT NULL, `classificacaoAlcancavel` TEXT, `exportado` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "idAluno",
+            "columnName": "idAluno",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "idDispositivo",
+            "columnName": "idDispositivo",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sessaoId",
+            "columnName": "sessaoId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "timestampMillis",
+            "columnName": "timestampMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dataLocal",
+            "columnName": "dataLocal",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "hora",
+            "columnName": "hora",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "latitude",
+            "columnName": "latitude",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "longitude",
+            "columnName": "longitude",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "precisaoM",
+            "columnName": "precisaoM",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "andar",
+            "columnName": "andar",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "wifiConectado",
+            "columnName": "wifiConectado",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ssid",
+            "columnName": "ssid",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "bssid",
+            "columnName": "bssid",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "rssi",
+            "columnName": "rssi",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "frequenciaMhz",
+            "columnName": "frequenciaMhz",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "canal",
+            "columnName": "canal",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "linkSpeedMbps",
+            "columnName": "linkSpeedMbps",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "melhorBssidVisivel",
+            "columnName": "melhorBssidVisivel",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "melhorRssiVisivel",
+            "columnName": "melhorRssiVisivel",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "deltaSticky",
+            "columnName": "deltaSticky",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "qtdApsVisiveis",
+            "columnName": "qtdApsVisiveis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "latenciaMs",
+            "columnName": "latenciaMs",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "resultadoTeste",
+            "columnName": "resultadoTeste",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "redesAbertas",
+            "columnName": "redesAbertas",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "redesAbertasDetalhe",
+            "columnName": "redesAbertasDetalhe",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "melhorAbertaSsid",
+            "columnName": "melhorAbertaSsid",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "melhorAbertaBssid",
+            "columnName": "melhorAbertaBssid",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "melhorAbertaRssi",
+            "columnName": "melhorAbertaRssi",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "melhorAbertaVeredito",
+            "columnName": "melhorAbertaVeredito",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "veredictoOrigem",
+            "columnName": "veredictoOrigem",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "classificacao",
+            "columnName": "classificacao",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "classificacaoAlcancavel",
+            "columnName": "classificacaoAlcancavel",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "exportado",
+            "columnName": "exportado",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_pontos_dataLocal_hora_andar",
+            "unique": false,
+            "columnNames": [
+              "dataLocal",
+              "hora",
+              "andar"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_pontos_dataLocal_hora_andar` ON `${TABLE_NAME}` (`dataLocal`, `hora`, `andar`)"
+          }
+        ],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "redes_faixa",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`idDispositivo` TEXT NOT NULL, `dataLocal` TEXT NOT NULL, `hora` INTEGER NOT NULL, `andar` TEXT NOT NULL, `bssid` TEXT NOT NULL, `ssid` TEXT NOT NULL, `ultimaSessaoId` INTEGER NOT NULL, `primeiraObservacaoMillis` INTEGER NOT NULL, `ultimaObservacaoMillis` INTEGER NOT NULL, `melhorRssi` INTEGER NOT NULL, `ultimoRssi` INTEGER NOT NULL, `qtdObservacoes` INTEGER NOT NULL, `primeiraLatitude` REAL, `primeiraLongitude` REAL, `ultimaLatitude` REAL, `ultimaLongitude` REAL, `ultimaPrecisaoM` REAL, `qtdOk` INTEGER NOT NULL, `qtdTimeout` INTEGER NOT NULL, `qtdPortalCativo` INTEGER NOT NULL, `qtdErroRede` INTEGER NOT NULL, `qtdSemWifi` INTEGER NOT NULL, `qtdLatencias` INTEGER NOT NULL, `somaLatenciasMs` INTEGER NOT NULL, `ultimaLatenciaMs` INTEGER, `ultimoResultado` TEXT, `ultimoTesteMillis` INTEGER, `estadoValidacao` TEXT NOT NULL, `ultimaTentativaMillis` INTEGER, PRIMARY KEY(`idDispositivo`, `dataLocal`, `hora`, `andar`, `bssid`))",
+        "fields": [
+          {
+            "fieldPath": "idDispositivo",
+            "columnName": "idDispositivo",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dataLocal",
+            "columnName": "dataLocal",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "hora",
+            "columnName": "hora",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "andar",
+            "columnName": "andar",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "bssid",
+            "columnName": "bssid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ssid",
+            "columnName": "ssid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ultimaSessaoId",
+            "columnName": "ultimaSessaoId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "primeiraObservacaoMillis",
+            "columnName": "primeiraObservacaoMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ultimaObservacaoMillis",
+            "columnName": "ultimaObservacaoMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "melhorRssi",
+            "columnName": "melhorRssi",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ultimoRssi",
+            "columnName": "ultimoRssi",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "qtdObservacoes",
+            "columnName": "qtdObservacoes",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "primeiraLatitude",
+            "columnName": "primeiraLatitude",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "primeiraLongitude",
+            "columnName": "primeiraLongitude",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "ultimaLatitude",
+            "columnName": "ultimaLatitude",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "ultimaLongitude",
+            "columnName": "ultimaLongitude",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "ultimaPrecisaoM",
+            "columnName": "ultimaPrecisaoM",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "qtdOk",
+            "columnName": "qtdOk",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "qtdTimeout",
+            "columnName": "qtdTimeout",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "qtdPortalCativo",
+            "columnName": "qtdPortalCativo",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "qtdErroRede",
+            "columnName": "qtdErroRede",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "qtdSemWifi",
+            "columnName": "qtdSemWifi",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "qtdLatencias",
+            "columnName": "qtdLatencias",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "somaLatenciasMs",
+            "columnName": "somaLatenciasMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ultimaLatenciaMs",
+            "columnName": "ultimaLatenciaMs",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "ultimoResultado",
+            "columnName": "ultimoResultado",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "ultimoTesteMillis",
+            "columnName": "ultimoTesteMillis",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "estadoValidacao",
+            "columnName": "estadoValidacao",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ultimaTentativaMillis",
+            "columnName": "ultimaTentativaMillis",
+            "affinity": "INTEGER",
+            "notNull": false
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "idDispositivo",
+            "dataLocal",
+            "hora",
+            "andar",
+            "bssid"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_redes_faixa_idDispositivo_dataLocal_hora_bssid",
+            "unique": false,
+            "columnNames": [
+              "idDispositivo",
+              "dataLocal",
+              "hora",
+              "bssid"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_redes_faixa_idDispositivo_dataLocal_hora_bssid` ON `${TABLE_NAME}` (`idDispositivo`, `dataLocal`, `hora`, `bssid`)"
+          },
+          {
+            "name": "index_redes_faixa_dataLocal_hora_andar",
+            "unique": false,
+            "columnNames": [
+              "dataLocal",
+              "hora",
+              "andar"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_redes_faixa_dataLocal_hora_andar` ON `${TABLE_NAME}` (`dataLocal`, `hora`, `andar`)"
+          }
+        ],
+        "foreignKeys": []
+      }
+    ],
+    "views": [],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'bbc0516644ea11c881081c3e3f1acf55')"
+    ]
+  }
+}

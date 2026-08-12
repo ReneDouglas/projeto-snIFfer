@@ -74,6 +74,25 @@ acima, desative — é a suspeita seguinte.
 
 ---
 
+## Passo 4 — Onde fica o Controle de Wi-Fi
+
+A Samsung esconde essa tela atrás do menu de três pontos:
+
+1. **Configurações → Apps**
+2. Toque no **⋮** (canto superior direito) → **Acesso especial**
+3. Role até o **fim da lista** → **Controle de Wi-Fi**
+4. Confirme que o **SnIFfer** está **ligado**
+
+> *Controle de Wi-Fi* fica no rodapé de uma lista longa, depois de itens como
+> "Instalar apps desconhecidos" e "Modificar config. do sistema". Se não achar, use
+> a busca das Configurações por **"acesso especial"**.
+
+Você não precisa mexer aqui agora — a permissão já vem ligada. Guarde o caminho:
+é o conserto se alguém recusar a notificação de sugestão de redes (passo 1.5 do
+[README](README.md)).
+
+---
+
 ## Conferência final
 
 - [ ] Opções de desenvolvedor liberadas
@@ -81,6 +100,7 @@ acima, desative — é a suspeita seguinte.
 - [ ] SnIFfer com bateria **Irrestrito**
 - [ ] **Colocar apps não usados em suspensão** desativado
 - [ ] SnIFfer fora das listas de **suspensão** e **suspensão profunda**
+- [ ] **Controle de Wi-Fi** ligado para o SnIFfer
 - [ ] Checklist da Parte 3 do [README](README.md) concluído
 
 ---

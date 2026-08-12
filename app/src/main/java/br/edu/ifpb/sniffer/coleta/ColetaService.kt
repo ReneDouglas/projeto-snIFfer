@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.location.Location
 import android.os.IBinder
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -17,9 +18,13 @@ import br.edu.ifpb.sniffer.R
 import br.edu.ifpb.sniffer.SnifferApp
 import br.edu.ifpb.sniffer.dados.local.PontoColeta
 import br.edu.ifpb.sniffer.dados.local.PontoColetaDao
+import br.edu.ifpb.sniffer.dados.local.RedeFaixa
+import br.edu.ifpb.sniffer.dados.local.RepositorioRedes
 import br.edu.ifpb.sniffer.dados.modelo.Andar
 import br.edu.ifpb.sniffer.dados.modelo.Classificacao
+import br.edu.ifpb.sniffer.dados.modelo.EstadoValidacao
 import br.edu.ifpb.sniffer.dados.modelo.OrigemVeredito
+import br.edu.ifpb.sniffer.dados.modelo.ResultadoTeste
 import br.edu.ifpb.sniffer.dados.modelo.Veredito
 import br.edu.ifpb.sniffer.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
@@ -30,6 +35,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.Instant
 import java.time.ZoneId
 
@@ -52,6 +59,7 @@ class ColetaService : Service() {
     private lateinit var redeObservador: RedeWifiObservador
     private lateinit var sugestor: SugestorRedes
     private lateinit var dao: PontoColetaDao
+    private lateinit var repositorioRedes: RepositorioRedes
     private val teste = TesteConectividade()
 
     /** Memoria da sessao sobre quais redes entregam internet. */
@@ -69,9 +77,31 @@ class ColetaService : Service() {
      */
     private val baldesReivindicados = mutableSetOf<String>()
 
+    /** Faixa restaurada na memoria. Muda automaticamente na virada da hora. */
+    private var faixaCarregada: String? = null
+
+    /** Leituras fortes seguidas por BSSID, usadas para nao alertar por um pico. */
+    private val vistasConsecutivas = mutableMapOf<String, Int>()
+
+    private val mutexValidacao = Mutex()
+    private var sessaoValidacao: SessaoValidacao? = null
+    private var jobAcoesValidacao: Job? = null
+    private var jobLimiteValidacao: Job? = null
+
     @Volatile private var ultimaLocalizacao: Location? = null
     private var ultimaPersistida: Location? = null
     private var totalPersistidos = 0
+
+    private data class SessaoValidacao(
+        val dataLocal: String,
+        val hora: Int,
+        val andar: Andar,
+        val total: Int,
+        val pendentes: MutableList<RedeAberta>,
+        val terminaEmMillis: Long,
+        val terminaEmDecorrido: Long,
+        var inicioAtualDecorrido: Long
+    )
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -79,6 +109,7 @@ class ColetaService : Service() {
         super.onCreate()
         val app = application as SnifferApp
         dao = app.banco.pontoColetaDao()
+        repositorioRedes = RepositorioRedes(app.banco.redeFaixaDao())
         wifiFonte = WifiFonte(this)
         localizacaoFonte = LocalizacaoFonte(this)
         redeObservador = RedeWifiObservador(this)
@@ -116,9 +147,17 @@ class ColetaService : Service() {
 
         sessaoId = System.currentTimeMillis()
         baldesReivindicados.clear()
-        // Vereditos valem por sessao: a rede pode ter caido desde a caminhada
-        // anterior, e herdar isso mentiria sobre o estado atual.
+        // A memoria e recarregada do banco assim que soubermos data e hora. A
+        // validade e horaria, nao limitada a esta caminhada: voltar ao corredor
+        // na mesma aula nao deve repetir testes ja feitos.
         vereditos.limpar()
+        faixaCarregada = null
+        vistasConsecutivas.clear()
+        EstadoColeta.alertaValidacao.value = null
+        EstadoColeta.progressoValidacao.value = null
+        while (EstadoColeta.acoesValidacao.tryReceive().isSuccess) {
+            // Descarta toques que ficaram na fila depois de uma sessao anterior.
+        }
         sugestor.limpar()
         ultimaPersistida = null
         totalPersistidos = 0
@@ -142,10 +181,39 @@ class ColetaService : Service() {
                 delay(INTERVALO_MS)
             }
         }
+
+        jobAcoesValidacao = escopo.launch {
+            for (acao in EstadoColeta.acoesValidacao) {
+                runCatching { processarAcaoValidacao(acao) }
+                    .onFailure { Log.e(TAG, "Falha na validacao guiada", it) }
+            }
+        }
     }
 
     private suspend fun amostrar() {
+        val agora = System.currentTimeMillis()
+        val zonado = Instant.ofEpochMilli(agora).atZone(ZoneId.systemDefault())
+        val dataLocal = zonado.toLocalDate().toString()
+        val hora = zonado.hour
+        val andar = EstadoColeta.andar.value
+        garantirFaixaCarregada(dataLocal, hora)
+
         val leitura = wifiFonte.ler(redeObservador.info.value)
+
+        // Observacoes de APs sao acumuladas mesmo com o aluno parado, mas numa
+        // tabela separada. Elas enriquecem o relatorio sem criar novos votos no
+        // mapa de cobertura.
+        repositorioRedes.observar(
+            idDispositivo = idDispositivo,
+            dataLocal = dataLocal,
+            hora = hora,
+            andar = andar,
+            sessaoId = sessaoId,
+            agora = agora,
+            local = ultimaLocalizacao,
+            redes = leitura.redesAbertas
+        )
+        atualizarVistasConsecutivas(leitura.redesAbertas)
 
         // Sugere ao sistema as abertas ouvidas: e o que faz o celular circular
         // entre elas sozinho e render vereditos novos sem toque do aluno.
@@ -156,9 +224,39 @@ class ColetaService : Service() {
 
         // Cada teste feito com o celular associado alimenta o cache. E daqui que
         // sai o veredito por BSSID de graca, sem nenhuma associacao forcada.
+        var testeAbertoPersistido = false
         if (leitura.conectado) {
-            vereditos.registrar(leitura.bssid, leitura.ssid, medicao.resultado)
+            // So um AP que tambem aparece como aberto na varredura alimenta os
+            // vereditos da camada alcancavel. Isso evita atribuir a uma aberta
+            // um teste feito numa rede protegida de mesmo nome.
+            val abertaConectada = leitura.bssid?.let { conectado ->
+                leitura.redesAbertas.firstOrNull { it.bssid.equals(conectado, ignoreCase = true) }
+            }
+            if (abertaConectada != null) {
+                vereditos.registrar(abertaConectada.bssid, abertaConectada.ssid, medicao.resultado)
+                testeAbertoPersistido = repositorioRedes.registrarTeste(
+                    idDispositivo = idDispositivo,
+                    dataLocal = dataLocal,
+                    hora = hora,
+                    andar = andar,
+                    bssid = abertaConectada.bssid,
+                    resultado = medicao.resultado,
+                    latenciaMs = medicao.latenciaMs,
+                    agora = agora
+                )
+            }
         }
+
+        avancarValidacao(
+            leitura = leitura,
+            medicao = medicao,
+            agora = System.currentTimeMillis(),
+            agoraDecorrido = SystemClock.elapsedRealtime(),
+            testeAbertoPersistido = testeAbertoPersistido
+        )
+
+        val historicoRedes = repositorioRedes.daFaixa(idDispositivo, dataLocal, hora)
+        atualizarAlertaValidacao(leitura.redesAbertas, historicoRedes, agora)
 
         val classificacao = Classificador.classificar(
             wifiConectado = leitura.conectado,
@@ -185,12 +283,6 @@ class ColetaService : Service() {
 
         // `andou` so e verdadeiro quando `local` nao e nulo, dai o smart cast abaixo.
         if (andou) {
-            val agora = System.currentTimeMillis()
-            val zonado = Instant.ofEpochMilli(agora).atZone(ZoneId.systemDefault())
-            val dataLocal = zonado.toLocalDate().toString()
-            val hora = zonado.hour
-            val andar = EstadoColeta.andar.value
-
             dao.inserir(
                 PontoColeta(
                     idAluno = "",
@@ -256,6 +348,280 @@ class ColetaService : Service() {
         )
     }
 
+    private suspend fun garantirFaixaCarregada(dataLocal: String, hora: Int) {
+        val chave = "$dataLocal|$hora"
+        if (faixaCarregada == chave) return
+
+        if (faixaCarregada != null) encerrarValidacao(MotivoFim.MUDANCA_FAIXA)
+        val registros = repositorioRedes.daFaixa(idDispositivo, dataLocal, hora)
+        vereditos.restaurar(registros)
+        vistasConsecutivas.clear()
+        EstadoColeta.alertaValidacao.value = null
+        faixaCarregada = chave
+        Log.d(TAG, "Historico de redes restaurado para $chave (${registros.size} registros)")
+    }
+
+    private fun atualizarVistasConsecutivas(abertas: List<RedeAberta>) {
+        val atuais = abertas.map { RepositorioRedes.chaveBssid(it.bssid) }.toSet()
+        vistasConsecutivas.keys.retainAll(atuais)
+        atuais.forEach { chave ->
+            vistasConsecutivas[chave] = (vistasConsecutivas[chave] ?: 0) + 1
+        }
+    }
+
+    private fun atualizarAlertaValidacao(
+        abertas: List<RedeAberta>,
+        registros: List<RedeFaixa>,
+        agora: Long
+    ) {
+        if (sessaoValidacao != null) {
+            EstadoColeta.alertaValidacao.value = null
+            return
+        }
+
+        val candidatas = PoliticaValidacao.candidatas(
+            abertas = abertas,
+            registros = registros,
+            vistasConsecutivas = vistasConsecutivas,
+            agora = agora,
+            testadaDiretamente = vereditos::foiTestadaDiretamente
+        )
+        EstadoColeta.alertaValidacao.value = candidatas
+            .takeIf { it.isNotEmpty() }
+            ?.let(::AlertaValidacao)
+    }
+
+    private suspend fun processarAcaoValidacao(acao: AcaoValidacao) {
+        when (acao) {
+            AcaoValidacao.INICIAR -> iniciarValidacao()
+            AcaoValidacao.ADIAR -> adiarAlerta()
+            AcaoValidacao.ENCERRAR -> encerrarValidacao(MotivoFim.MANUAL)
+        }
+    }
+
+    private suspend fun iniciarValidacao() {
+        val alerta = EstadoColeta.alertaValidacao.value ?: return
+        val redes = alerta.redes.take(PoliticaValidacao.MAXIMO_REDES)
+        if (redes.isEmpty()) return
+
+        mutexValidacao.withLock {
+            if (sessaoValidacao != null) return
+            val agora = System.currentTimeMillis()
+            val agoraDecorrido = SystemClock.elapsedRealtime()
+            val zonado = Instant.ofEpochMilli(agora).atZone(ZoneId.systemDefault())
+            val dataLocal = zonado.toLocalDate().toString()
+            val hora = zonado.hour
+            val andar = EstadoColeta.andar.value
+
+            redes.forEach { rede ->
+                repositorioRedes.marcarTentativa(
+                    idDispositivo = idDispositivo,
+                    dataLocal = dataLocal,
+                    hora = hora,
+                    andar = andar,
+                    bssid = rede.bssid,
+                    estado = EstadoValidacao.AGUARDANDO,
+                    agora = agora
+                )
+            }
+
+            sessaoValidacao = SessaoValidacao(
+                dataLocal = dataLocal,
+                hora = hora,
+                andar = andar,
+                total = redes.size,
+                pendentes = redes.toMutableList(),
+                terminaEmMillis = agora + PoliticaValidacao.JANELA_TOTAL_MS,
+                terminaEmDecorrido = agoraDecorrido + PoliticaValidacao.JANELA_TOTAL_MS,
+                inicioAtualDecorrido = agoraDecorrido
+            )
+            EstadoColeta.alertaValidacao.value = null
+            sugestor.focar(redes.first())
+            publicarProgresso("Aguardando o Android conectar ao AP")
+
+            jobLimiteValidacao?.cancel()
+            jobLimiteValidacao = escopo.launch {
+                delay(PoliticaValidacao.JANELA_TOTAL_MS)
+                mutexValidacao.withLock {
+                    finalizarValidacaoBloqueada(MotivoFim.TEMPO)
+                }
+                jobLimiteValidacao = null
+            }
+        }
+    }
+
+    private suspend fun adiarAlerta() {
+        val alerta = EstadoColeta.alertaValidacao.value ?: return
+        val agora = System.currentTimeMillis()
+        val zonado = Instant.ofEpochMilli(agora).atZone(ZoneId.systemDefault())
+        val dataLocal = zonado.toLocalDate().toString()
+        val hora = zonado.hour
+        val andar = EstadoColeta.andar.value
+
+        alerta.redes.forEach { rede ->
+            repositorioRedes.marcarTentativa(
+                idDispositivo = idDispositivo,
+                dataLocal = dataLocal,
+                hora = hora,
+                andar = andar,
+                bssid = rede.bssid,
+                estado = EstadoValidacao.PULADA,
+                agora = agora
+            )
+        }
+        EstadoColeta.alertaValidacao.value = null
+        EstadoColeta.mensagem.value = "Tudo bem: o app pode lembrar novamente em 3 minutos."
+    }
+
+    private suspend fun avancarValidacao(
+        leitura: LeituraWifi,
+        medicao: Medicao,
+        agora: Long,
+        agoraDecorrido: Long,
+        testeAbertoPersistido: Boolean
+    ) {
+        mutexValidacao.withLock {
+            val sessao = sessaoValidacao ?: return
+            if (agoraDecorrido >= sessao.terminaEmDecorrido) {
+                finalizarValidacaoBloqueada(MotivoFim.TEMPO)
+                return
+            }
+
+            val indiceAssociado = if (leitura.conectado && medicao.resultado != ResultadoTeste.SEM_WIFI) {
+                sessao.pendentes.indexOfFirst { alvo ->
+                    alvo.bssid.equals(leitura.bssid, ignoreCase = true)
+                }
+            } else {
+                -1
+            }
+
+            if (indiceAssociado >= 0) {
+                val testada = sessao.pendentes.removeAt(indiceAssociado)
+                if (!testeAbertoPersistido) {
+                    repositorioRedes.registrarTeste(
+                        idDispositivo = idDispositivo,
+                        dataLocal = sessao.dataLocal,
+                        hora = sessao.hora,
+                        andar = sessao.andar,
+                        bssid = testada.bssid,
+                        resultado = medicao.resultado,
+                        latenciaMs = medicao.latenciaMs,
+                        agora = agora
+                    )
+                    vereditos.registrar(testada.bssid, testada.ssid, medicao.resultado)
+                }
+                if (sessao.pendentes.isEmpty()) {
+                    finalizarValidacaoBloqueada(MotivoFim.CONCLUIDA)
+                    return
+                }
+                if (indiceAssociado == 0) {
+                    sessao.inicioAtualDecorrido = agoraDecorrido
+                    sugestor.focar(sessao.pendentes.first())
+                }
+                publicarProgresso("AP testado; seguindo a fila")
+                return
+            }
+
+            if (
+                agoraDecorrido - sessao.inicioAtualDecorrido >=
+                PoliticaValidacao.JANELA_POR_REDE_MS
+            ) {
+                val semAssociacao = sessao.pendentes.removeFirst()
+                repositorioRedes.marcarTentativa(
+                    idDispositivo = idDispositivo,
+                    dataLocal = sessao.dataLocal,
+                    hora = sessao.hora,
+                    andar = sessao.andar,
+                    bssid = semAssociacao.bssid,
+                    estado = EstadoValidacao.SEM_ASSOCIACAO,
+                    agora = agora
+                )
+                if (sessao.pendentes.isEmpty()) {
+                    finalizarValidacaoBloqueada(MotivoFim.CONCLUIDA)
+                    return
+                }
+                sessao.inicioAtualDecorrido = agoraDecorrido
+                sugestor.focar(sessao.pendentes.first())
+                publicarProgresso("O AP anterior não associou; tentando o próximo")
+                return
+            }
+
+            publicarProgresso("Aguardando o Android conectar ao AP")
+        }
+    }
+
+    private fun publicarProgresso(mensagem: String) {
+        val sessao = sessaoValidacao ?: return
+        EstadoColeta.progressoValidacao.value = ProgressoValidacao(
+            total = sessao.total,
+            concluidas = sessao.total - sessao.pendentes.size,
+            atual = sessao.pendentes.firstOrNull(),
+            terminaEmMillis = sessao.terminaEmMillis,
+            mensagem = mensagem
+        )
+    }
+
+    private suspend fun encerrarValidacao(motivo: MotivoFim) {
+        jobLimiteValidacao?.cancel()
+        jobLimiteValidacao = null
+        mutexValidacao.withLock { finalizarValidacaoBloqueada(motivo) }
+    }
+
+    /** Deve ser chamada com [mutexValidacao] adquirido. */
+    private suspend fun finalizarValidacaoBloqueada(motivo: MotivoFim) {
+        val sessao = sessaoValidacao ?: return
+        val agora = System.currentTimeMillis()
+
+        when (motivo) {
+            MotivoFim.TEMPO -> {
+                sessao.pendentes.firstOrNull()?.let { atual ->
+                    repositorioRedes.marcarTentativa(
+                        idDispositivo, sessao.dataLocal, sessao.hora, sessao.andar,
+                        atual.bssid, EstadoValidacao.SEM_ASSOCIACAO, agora
+                    )
+                }
+                sessao.pendentes.drop(1).forEach { restante ->
+                    repositorioRedes.marcarTentativa(
+                        idDispositivo, sessao.dataLocal, sessao.hora, sessao.andar,
+                        restante.bssid, EstadoValidacao.PULADA, agora
+                    )
+                }
+            }
+            MotivoFim.MANUAL,
+            MotivoFim.MUDANCA_FAIXA -> sessao.pendentes.forEach { restante ->
+                repositorioRedes.marcarTentativa(
+                    idDispositivo, sessao.dataLocal, sessao.hora, sessao.andar,
+                    restante.bssid, EstadoValidacao.PULADA, agora
+                )
+            }
+            MotivoFim.CONCLUIDA -> Unit
+        }
+
+        val concluidas = sessao.total - sessao.pendentes.size
+        if (motivo != MotivoFim.TEMPO) {
+            jobLimiteValidacao?.cancel()
+            jobLimiteValidacao = null
+        }
+        sessaoValidacao = null
+        EstadoColeta.progressoValidacao.value = null
+        sugestor.liberarFoco()
+        EstadoColeta.mensagem.value = when (motivo) {
+            MotivoFim.CONCLUIDA ->
+                "Validação encerrada: $concluidas de ${sessao.total} redes processadas."
+            MotivoFim.TEMPO ->
+                "Tempo limite atingido. Continue andando; as demais ficaram registradas."
+            MotivoFim.MANUAL -> "Validação encerrada. Continue a coleta normalmente."
+            MotivoFim.MUDANCA_FAIXA -> "A hora mudou; a fila anterior foi encerrada."
+        }
+    }
+
+    private enum class MotivoFim {
+        CONCLUIDA,
+        TEMPO,
+        MANUAL,
+        MUDANCA_FAIXA
+    }
+
     private suspend fun reivindicarBalde(dataLocal: String, hora: Int, andar: Andar) {
         val chave = "$dataLocal|$hora|${andar.name}"
         if (chave in baldesReivindicados) return
@@ -271,12 +637,18 @@ class ColetaService : Service() {
     private fun pararColeta() {
         jobColeta?.cancel()
         jobLocalizacao?.cancel()
+        jobAcoesValidacao?.cancel()
+        jobLimiteValidacao?.cancel()
+        jobLimiteValidacao = null
+        sessaoValidacao = null
         redeObservador.cancelar()
         // Sem isso o celular do aluno continuaria entrando nessas redes sozinho
         // depois da aula.
         sugestor.limpar()
         EstadoColeta.coletando.value = false
         EstadoColeta.ultimaAmostra.value = null
+        EstadoColeta.alertaValidacao.value = null
+        EstadoColeta.progressoValidacao.value = null
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -286,6 +658,8 @@ class ColetaService : Service() {
         // Rede de seguranca: se o processo morrer sem passar por pararColeta(),
         // as sugestoes ficariam ativas indefinidamente.
         if (::sugestor.isInitialized) sugestor.limpar()
+        EstadoColeta.alertaValidacao.value = null
+        EstadoColeta.progressoValidacao.value = null
         escopo.cancel()
         EstadoColeta.coletando.value = false
         super.onDestroy()

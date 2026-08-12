@@ -1,9 +1,18 @@
 import Papa from 'papaparse'
-import type { Andar, Classificacao, Ponto, Veredito } from './tipos'
+import type {
+  Andar,
+  Classificacao,
+  EstadoValidacao,
+  Ponto,
+  RedeOuvida,
+  RegistroRede,
+  Veredito,
+} from './tipos'
 import { ORDEM_QUALIDADE, ROTULO_ANDAR } from './tipos'
 
 export interface ResultadoLeitura {
   pontos: Ponto[]
+  redes: RegistroRede[]
   /** Problemas encontrados, para o usuário saber que um arquivo veio torto. */
   avisos: string[]
 }
@@ -41,33 +50,37 @@ export function lerCsv(texto: string, arquivo: string): ResultadoLeitura {
   if (faltando.length > 0) {
     return {
       pontos: [],
+      redes: [],
       avisos: [`${arquivo}: não parece um CSV do SnIFfer (faltam: ${faltando.join(', ')}).`],
     }
   }
 
   const pontos: Ponto[] = []
+  const redes: RegistroRede[] = []
   let descartadas = 0
 
   analise.data.forEach((linha, indice) => {
-    const ponto = converter(linha, arquivo)
-    if (ponto === null) {
+    const tipo = (linha['tipo_registro'] ?? '').trim().toUpperCase()
+    const registro = tipo === 'REDE' ? converterRede(linha, arquivo) : converter(linha, arquivo)
+    if (registro === null || (tipo !== '' && tipo !== 'PONTO' && tipo !== 'REDE')) {
       descartadas++
       if (descartadas <= 3) {
         avisos.push(`${arquivo}: linha ${indice + 2} descartada (dado inválido).`)
       }
       return
     }
-    pontos.push(ponto)
+    if (tipo === 'REDE') redes.push(registro as RegistroRede)
+    else pontos.push(registro as Ponto)
   })
 
   if (descartadas > 3) {
     avisos.push(`${arquivo}: mais ${descartadas - 3} linhas descartadas.`)
   }
-  if (pontos.length === 0 && avisos.length === 0) {
+  if (pontos.length === 0 && redes.length === 0 && avisos.length === 0) {
     avisos.push(`${arquivo}: nenhuma linha aproveitável.`)
   }
 
-  return { pontos, avisos }
+  return { pontos, redes, avisos }
 }
 
 function converter(linha: Record<string, string>, arquivo: string): Ponto | null {
@@ -92,10 +105,11 @@ function converter(linha: Record<string, string>, arquivo: string): Ponto | null
   if (Number.isNaN(instante)) return null
 
   return {
-    idAluno: (linha['id_aluno'] ?? '').trim() || '(sem nome)',
-    idDispositivo: (linha['id_dispositivo'] ?? '').trim(),
+    idAluno: texto(linha['id_aluno']) ?? '(sem nome)',
+    idDispositivo: texto(linha['id_dispositivo']) ?? '',
     sessaoId: (linha['sessao_id'] ?? '').trim(),
     instante,
+    dataLocal: carimbo.slice(0, 10),
     hora: horaLocalDoCarimbo(carimbo),
     latitude,
     longitude,
@@ -114,6 +128,7 @@ function converter(linha: Record<string, string>, arquivo: string): Ponto | null
     classificacao,
 
     redesAbertas: numero(linha['redes_abertas']) ?? 0,
+    redesAbertasDetalhe: redesOuvidas(linha['redes_abertas_detalhe']),
     melhorAbertaSsid: texto(linha['melhor_aberta_ssid']),
     melhorAbertaRssi: numero(linha['melhor_aberta_rssi']),
     melhorAbertaVeredito: veredito(linha['melhor_aberta_veredito']),
@@ -124,6 +139,97 @@ function converter(linha: Record<string, string>, arquivo: string): Ponto | null
 
     arquivo,
   }
+}
+
+function converterRede(linha: Record<string, string>, arquivo: string): RegistroRede | null {
+  const dataLocal = (linha['data_local'] ?? '').trim()
+  const hora = inteiro(linha['hora_local'])
+  const andar = (linha['andar'] ?? '').trim() as Andar
+  const ssid = texto(linha['ssid'])
+  const bssid = texto(linha['bssid'])
+  const primeiraObservacao = instanteIso(linha['primeira_observacao'])
+  const ultimaObservacao = instanteIso(linha['ultima_observacao'])
+  const melhorRssi = numero(linha['melhor_rssi_rede'])
+  const ultimoRssi = numero(linha['ultimo_rssi_rede'])
+  const estado = (linha['estado_validacao'] ?? '').trim() as EstadoValidacao
+  const estados: EstadoValidacao[] = [
+    'NAO_TESTADA',
+    'AGUARDANDO',
+    'TESTADA',
+    'SEM_INTERNET',
+    'SEM_ASSOCIACAO',
+    'PULADA',
+  ]
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dataLocal)) return null
+  if (hora === null || hora < 0 || hora > 23) return null
+  if (!(andar in ROTULO_ANDAR)) return null
+  if (!ssid || !bssid || ssid.length > 128 || bssid.length > 64) return null
+  if (primeiraObservacao === null || ultimaObservacao === null) return null
+  if (melhorRssi === null || ultimoRssi === null) return null
+  if (!estados.includes(estado)) return null
+
+  const contagens = [
+    inteiro(linha['qtd_observacoes_rede']),
+    inteiro(linha['qtd_ok']),
+    inteiro(linha['qtd_timeout']),
+    inteiro(linha['qtd_portal_cativo']),
+    inteiro(linha['qtd_erro_rede']),
+    inteiro(linha['qtd_sem_wifi']),
+    inteiro(linha['qtd_latencias']),
+    inteiro(linha['soma_latencias_ms']),
+  ]
+  if (contagens.some((valor) => valor === null || valor < 0)) return null
+
+  return {
+    idAluno: texto(linha['id_aluno']) ?? '(sem nome)',
+    idDispositivo: texto(linha['id_dispositivo']) ?? '',
+    sessaoId: (linha['sessao_id'] ?? '').trim(),
+    dataLocal,
+    hora,
+    andar,
+    ssid,
+    bssid,
+    primeiraObservacao,
+    ultimaObservacao,
+    melhorRssi,
+    ultimoRssi,
+    qtdObservacoes: contagens[0]!,
+    ultimaPrecisaoM: numero(linha['ultima_precisao_m']),
+    qtdOk: contagens[1]!,
+    qtdTimeout: contagens[2]!,
+    qtdPortalCativo: contagens[3]!,
+    qtdErroRede: contagens[4]!,
+    qtdSemWifi: contagens[5]!,
+    qtdLatencias: contagens[6]!,
+    somaLatenciasMs: contagens[7]!,
+    ultimaLatenciaMs: numero(linha['ultima_latencia_rede_ms']),
+    ultimoResultado: texto(linha['ultimo_resultado_rede']),
+    ultimoTeste: instanteIsoOpcional(linha['ultimo_teste']),
+    estadoValidacao: estado,
+    ultimaTentativa: instanteIsoOpcional(linha['ultima_tentativa']),
+    arquivo,
+  }
+}
+
+function redesOuvidas(valor: string | undefined): RedeOuvida[] {
+  const recebido = (valor ?? '').trim()
+  const bruto = /^'[=+\-@]/.test(recebido) ? recebido.slice(1) : recebido
+  if (!bruto) return []
+
+  return bruto
+    .split(';')
+    .slice(0, 256)
+    .map((item) => {
+      const partes = item.split('~')
+      if (partes.length !== 3) return null
+      const ssid = partes[0].trim()
+      const bssid = partes[1].trim()
+      const rssi = numero(partes[2])
+      if (!ssid || !bssid || rssi === null) return null
+      return { ssid: ssid.slice(0, 128), bssid: bssid.slice(0, 64), rssi }
+    })
+    .filter((rede): rede is RedeOuvida => rede !== null)
 }
 
 function qualidade(valor: string | undefined): Classificacao | null {
@@ -186,6 +292,39 @@ export function deduplicar(pontos: Ponto[]): { pontos: Ponto[]; removidos: numbe
   return { pontos: unicos, removidos: pontos.length - unicos.length }
 }
 
+/** Remove a mesma linha REDE repetida em exportacoes cumulativas do aparelho. */
+export function deduplicarRedes(
+  redes: RegistroRede[],
+): { redes: RegistroRede[]; removidas: number } {
+  const porChave = new Map<string, RegistroRede>()
+  for (const rede of redes) {
+    const dono = rede.idDispositivo || rede.idAluno
+    const chave = [dono, rede.dataLocal, rede.hora, rede.andar, rede.bssid.toUpperCase()].join('|')
+    const anterior = porChave.get(chave)
+    if (!anterior || rede.ultimaObservacao >= anterior.ultimaObservacao) {
+      porChave.set(chave, rede)
+    }
+  }
+  return { redes: [...porChave.values()], removidas: redes.length - porChave.size }
+}
+
+function instanteIso(valor: string | undefined): number | null {
+  const limpo = (valor ?? '').trim()
+  if (!CARIMBO_ISO.test(limpo)) return null
+  const convertido = Date.parse(limpo)
+  return Number.isNaN(convertido) ? null : convertido
+}
+
+function instanteIsoOpcional(valor: string | undefined): number | null {
+  const limpo = (valor ?? '').trim()
+  return limpo === '' ? null : instanteIso(limpo)
+}
+
+function inteiro(valor: string | undefined): number | null {
+  const convertido = numero(valor)
+  return convertido !== null && Number.isInteger(convertido) ? convertido : null
+}
+
 function numero(valor: string | undefined): number | null {
   if (valor === undefined) return null
   const limpo = valor.trim()
@@ -213,5 +352,8 @@ function numero(valor: string | undefined): number | null {
 
 function texto(valor: string | undefined): string | null {
   const limpo = (valor ?? '').trim()
-  return limpo === '' ? null : limpo
+  if (limpo === '') return null
+  // O app antepoe apostrofo para impedir execucao como formula em planilhas.
+  // Dentro do dashboard isso volta a ser apenas texto renderizado pelo React.
+  return /^'[=+\-@]/.test(limpo) ? limpo.slice(1) : limpo
 }

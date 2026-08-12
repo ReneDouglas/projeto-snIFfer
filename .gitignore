@@ -25,3 +25,14 @@ dist/
 
 # Node / monorepo
 node_modules/
+*.tsbuildinfo
+
+# Artefatos locais de ferramentas de design/planejamento
+.superdesign/
+.superpowers/
+
+# Coletas identificáveis: permanecem apenas na máquina do professor.
+# O site recebe somente web/src/dados/campanha-publica.json, gerado já anonimizado.
+dados/campo/relatorios-campo-alunos/
+dados/campo/sniffer_*.csv
+docs/configuracao-aparelhos/grupos.txt

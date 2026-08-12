@@ -62,11 +62,13 @@ export function Mapa({
   celulas,
   resolucaoM,
   camada,
+  exibirOrigens = true,
 }: {
   campus: FeatureCollection | null
   celulas: Celula[]
   resolucaoM: number
   camada: Camada
+  exibirOrigens?: boolean
 }) {
   return (
     <MapContainer className="mapa" preferCanvas center={[-6.89006, -38.54452]} zoom={18}>
@@ -76,7 +78,12 @@ export function Mapa({
           <AjustarAoCampus campus={campus} />
         </>
       )}
-      <CamadaPincel celulas={celulas} resolucaoM={resolucaoM} camada={camada} />
+      <CamadaPincel
+        celulas={celulas}
+        resolucaoM={resolucaoM}
+        camada={camada}
+        exibirOrigens={exibirOrigens}
+      />
     </MapContainer>
   )
 }

@@ -51,6 +51,14 @@ export const ROTULO_CAMADA: Record<Camada, string> = {
 
 export type Veredito = 'OK' | 'SEM_INTERNET' | 'NAO_TESTADA'
 
+export type EstadoValidacao =
+  | 'NAO_TESTADA'
+  | 'AGUARDANDO'
+  | 'TESTADA'
+  | 'SEM_INTERNET'
+  | 'SEM_ASSOCIACAO'
+  | 'PULADA'
+
 export type Andar = 'ANDAR_3' | 'ANDAR_2' | 'ANDAR_1' | 'TERREO' | 'ESCADAS'
 
 export const ROTULO_ANDAR: Record<Andar, string> = {
@@ -61,6 +69,12 @@ export const ROTULO_ANDAR: Record<Andar, string> = {
   ESCADAS: 'Escadas',
 }
 
+export interface RedeOuvida {
+  ssid: string
+  bssid: string
+  rssi: number
+}
+
 /** Uma linha do CSV exportado pelo app, já convertida. */
 export interface Ponto {
   idAluno: string
@@ -68,6 +82,8 @@ export interface Ponto {
   sessaoId: string
   /** Epoch millis, derivado do timestamp ISO do CSV. */
   instante: number
+  /** Data local preservada do carimbo ISO, sem conversao pelo navegador. */
+  dataLocal: string
   /** Hora local do dia (0-23), lida do próprio timestamp com seu offset. */
   hora: number
   latitude: number
@@ -91,6 +107,7 @@ export interface Ponto {
 
   /** Quantas redes sem senha foram ouvidas neste ponto. */
   redesAbertas: number
+  redesAbertasDetalhe: RedeOuvida[]
   melhorAbertaSsid: string | null
   melhorAbertaRssi: number | null
   melhorAbertaVeredito: Veredito | null
@@ -103,6 +120,37 @@ export interface Ponto {
   classificacaoAlcancavel: Classificacao | null
 
   /** Arquivo de origem, para o usuário saber de onde veio cada coisa. */
+  arquivo: string
+}
+
+/** Linha REDE do CSV novo. Nunca participa da votacao espacial do mapa. */
+export interface RegistroRede {
+  idAluno: string
+  idDispositivo: string
+  sessaoId: string
+  dataLocal: string
+  hora: number
+  andar: Andar
+  ssid: string
+  bssid: string
+  primeiraObservacao: number
+  ultimaObservacao: number
+  melhorRssi: number
+  ultimoRssi: number
+  qtdObservacoes: number
+  ultimaPrecisaoM: number | null
+  qtdOk: number
+  qtdTimeout: number
+  qtdPortalCativo: number
+  qtdErroRede: number
+  qtdSemWifi: number
+  qtdLatencias: number
+  somaLatenciasMs: number
+  ultimaLatenciaMs: number | null
+  ultimoResultado: string | null
+  ultimoTeste: number | null
+  estadoValidacao: EstadoValidacao
+  ultimaTentativa: number | null
   arquivo: string
 }
 

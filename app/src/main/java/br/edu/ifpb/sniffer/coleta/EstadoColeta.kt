@@ -5,6 +5,7 @@ import br.edu.ifpb.sniffer.dados.modelo.Classificacao
 import br.edu.ifpb.sniffer.dados.modelo.OrigemVeredito
 import br.edu.ifpb.sniffer.dados.modelo.Veredito
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.channels.Channel
 
 /** Uma rede aberta audivel com o que se sabe sobre ela. Alimenta a lista na tela. */
 data class RedeAvaliada(
@@ -35,6 +36,24 @@ data class Amostra(
     val persistida: Boolean
 )
 
+/** Convite automatico: aparece so depois de duas leituras fortes consecutivas. */
+data class AlertaValidacao(val redes: List<RedeAberta>)
+
+/** Estado enxuto da parada guiada, limitado a um minuto. */
+data class ProgressoValidacao(
+    val total: Int,
+    val concluidas: Int,
+    val atual: RedeAberta?,
+    val terminaEmMillis: Long,
+    val mensagem: String
+)
+
+enum class AcaoValidacao {
+    INICIAR,
+    ADIAR,
+    ENCERRAR
+}
+
 /**
  * Ponte entre o [ColetaService] e a UI.
  *
@@ -47,5 +66,8 @@ object EstadoColeta {
     val andar = MutableStateFlow(Andar.TERREO)
     val camada = MutableStateFlow(Camada.EXPERIENCIA)
     val ultimaAmostra = MutableStateFlow<Amostra?>(null)
+    val alertaValidacao = MutableStateFlow<AlertaValidacao?>(null)
+    val progressoValidacao = MutableStateFlow<ProgressoValidacao?>(null)
+    val acoesValidacao = Channel<AcaoValidacao>(Channel.BUFFERED)
     val mensagem = MutableStateFlow<String?>(null)
 }

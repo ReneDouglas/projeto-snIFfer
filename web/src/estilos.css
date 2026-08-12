@@ -48,6 +48,41 @@ body {
   color: var(--fraco);
 }
 
+.campanha-publica {
+  display: grid;
+  gap: 6px;
+  padding: 13px 14px;
+  border: 1px solid #c7d8ef;
+  border-radius: 10px;
+  background: linear-gradient(145deg, #f7faff, #edf4fd);
+  box-shadow: inset 3px 0 0 var(--azul);
+}
+
+.campanha-publica__selo {
+  width: fit-content;
+  padding: 3px 7px;
+  border-radius: 999px;
+  color: #fff;
+  background: var(--azul);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.7px;
+  text-transform: uppercase;
+}
+
+.campanha-publica strong {
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.campanha-publica p,
+.campanha-publica small {
+  margin: 0;
+  color: #506579;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
 .conteudo {
   flex: 1;
   position: relative;
@@ -218,6 +253,13 @@ body {
   font-weight: 600;
 }
 
+button:focus-visible,
+input:focus-visible,
+.soltura:focus-within {
+  outline: 3px solid rgba(13, 71, 161, 0.28);
+  outline-offset: 2px;
+}
+
 
 /* Resumo */
 .barra {
@@ -281,6 +323,65 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* Relatório consolidado de redes */
+.validacao-cabecalho {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.validacao-cabecalho strong {
+  color: var(--azul);
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+
+.validacao-cabecalho span {
+  color: var(--fraco);
+  font-size: 11px;
+}
+
+.validacao-barra {
+  height: 7px;
+  overflow: hidden;
+  margin: 5px 0 10px;
+  border-radius: 999px;
+  background: #dce5ef;
+}
+
+.validacao-barra span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--azul);
+}
+
+.totais--redes {
+  margin-top: 0;
+}
+
+.melhor-rede {
+  display: grid;
+  gap: 2px;
+  margin-top: 10px;
+  padding: 10px;
+  border-left: 3px solid #2e7d32;
+  border-radius: 0 8px 8px 0;
+  background: #edf7ee;
+}
+
+.melhor-rede span,
+.melhor-rede small {
+  color: #507255;
+  font-size: 10.5px;
+}
+
+.melhor-rede code {
+  overflow-wrap: anywhere;
+  color: #35533a;
+  font-size: 10px;
+}
+
 /* Avisos e rodapé */
 .avisos {
   background: #fff3e0;
@@ -334,4 +435,23 @@ body {
   font-size: 11px;
   color: var(--fraco);
   line-height: 1.45;
+}
+
+@media (max-width: 760px) {
+  .app {
+    height: 100dvh;
+    flex-direction: column;
+  }
+
+  .painel {
+    width: 100%;
+    height: 46dvh;
+    padding: 14px 16px;
+    border-right: 0;
+    border-bottom: 1px solid var(--borda);
+  }
+
+  .conteudo {
+    min-height: 54dvh;
+  }
 }

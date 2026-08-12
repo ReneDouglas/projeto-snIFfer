@@ -97,12 +97,40 @@ cadeado é reforço.
 
 ---
 
+## Passo 4 — Onde fica o Controle de Wi-Fi
+
+**O MIUI é o único dos três que não usa o nome padrão do Android.** Aqui a permissão
+se chama **Alterar conectividade WLAN** e mora nas *Outras permissões* do app, não
+numa tela de "acesso especial":
+
+1. **Configurações → Apps → Gerenciar apps**
+2. Procure e abra **SnIFfer**
+3. **Permissões** → **Outras permissões**
+4. Confirme que **Alterar conectividade WLAN** está **permitido**
+
+Dependendo da versão o item aparece como *"Alterar conexões Wi-Fi"*, *"Alterar
+conectividade Wi-Fi"* ou *"Change WLAN connectivity"*. Se não achar, use a busca das
+Configurações por **"WLAN"**.
+
+> **Aqui há um agravante do MIUI.** Quando essa permissão está em *"Perguntar
+> sempre"* em vez de *"Permitir"*, o MIUI abre um pop-up **a cada tentativa** de
+> sugerir rede. Como o app tenta a cada 20 s durante toda a caminhada, o aluno leva
+> uma enxurrada de diálogos no meio do campo e acaba negando por reflexo. Deixe em
+> **Permitir** antes de sair.
+
+Se a sua versão também tiver a tela padrão do Android
+(**Configurações → Apps → Acesso especial → Controle de Wi-Fi**), ela reflete a
+mesma permissão — ajustar em qualquer uma das duas resolve.
+
+---
+
 ## Conferência final
 
 - [ ] Opções de desenvolvedor liberadas
 - [ ] **Limitar pesquisa Wi-Fi** desativado
 - [ ] SnIFfer com bateria **Sem restrições**
 - [ ] Card travado na tela de recentes (se a versão permitir)
+- [ ] **Alterar conectividade WLAN** em *Permitir* (não em "Perguntar sempre")
 - [ ] Checklist da Parte 3 do [README](README.md) concluído
 
 ---

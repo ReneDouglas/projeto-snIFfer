@@ -69,12 +69,31 @@ aba de notificações (ícone de pilha).
 
 ---
 
+## Passo 4 — Onde fica o Controle de Wi-Fi
+
+É o caminho padrão do Android, sem alteração da Motorola:
+
+1. **Configurações → Apps**
+2. **Acesso especial a apps**
+3. **Controle de Wi-Fi**
+4. Confirme que o **SnIFfer** está **ligado**
+
+Em algumas versões *Acesso especial a apps* está atrás de **Configurações → Apps →
+Avançado**. Se não achar, use a busca das Configurações por **"acesso especial"**.
+
+Você não precisa mexer aqui agora — a permissão já vem ligada. Guarde o caminho:
+é o conserto se alguém recusar a notificação de sugestão de redes (passo 1.5 do
+[README](README.md)).
+
+---
+
 ## Conferência final
 
 - [ ] Opções de desenvolvedor liberadas
 - [ ] **Limitação de busca por Wi-Fi** desativada
 - [ ] SnIFfer com bateria **Irrestrito**
 - [ ] Economia de bateria **desligada** e aparelho acima de 30%
+- [ ] **Controle de Wi-Fi** ligado para o SnIFfer
 - [ ] Checklist da Parte 3 do [README](README.md) concluído
 
 ---

@@ -13,20 +13,29 @@ import {
 /** Mesma transparência do app mobile (ALPHA_PINTURA em MapaCampus.kt). */
 const ALPHA_PINTURA = 0.6
 
-function descricao(celula: Celula, camada: Camada): string {
+function descricao(celula: Celula, camada: Camada, exibirOrigens: boolean): HTMLElement {
   const votos = ORDEM_QUALIDADE.filter((q) => celula.votos[q] > 0)
     .map((q) => `${rotuloQualidade(q, camada)}: ${celula.votos[q]}`)
     .join(' · ')
 
-  return [
-    `<b>${rotuloQualidade(celula.classificacao, camada)}</b>`,
-    `${celula.amostras} amostra(s) de ${celula.alunos.length} aluno(s)`,
-    votos,
-    celula.empate ? '<i>empate — classificação rebaixada</i>' : '',
-    `<small>${celula.alunos.join(', ')}</small>`,
-  ]
-    .filter(Boolean)
-    .join('<br>')
+  const conteudo = document.createElement('div')
+  const adicionar = (texto: string, tag: 'span' | 'strong' | 'small' | 'i' = 'span') => {
+    const linha = document.createElement(tag)
+    linha.textContent = texto
+    linha.style.display = 'block'
+    conteudo.appendChild(linha)
+  }
+
+  adicionar(rotuloQualidade(celula.classificacao, camada), 'strong')
+  adicionar(
+    exibirOrigens
+      ? `${celula.amostras} amostra(s) de ${celula.alunos.length} aluno(s)`
+      : `${celula.amostras} amostra(s) consolidadas`,
+  )
+  adicionar(votos)
+  if (celula.empate) adicionar('empate — classificação rebaixada', 'i')
+  if (exibirOrigens) adicionar(celula.alunos.join(', '), 'small')
+  return conteudo
 }
 
 /**
@@ -48,16 +57,21 @@ export function CamadaPincel({
   celulas,
   resolucaoM,
   camada,
+  exibirOrigens = true,
 }: {
   celulas: Celula[]
   resolucaoM: number
   camada: Camada
+  exibirOrigens?: boolean
 }) {
   const mapa = useMap()
 
   useEffect(() => {
     const canvas = L.DomUtil.create('canvas', 'leaflet-layer camada-pincel') as HTMLCanvasElement
     canvas.style.pointerEvents = 'none'
+    // O Canvas vetorial do GeoJSON pode ser anexado ao mesmo pane depois deste
+    // efeito. Sem z-index explícito, ele cobre toda a tinta de cobertura.
+    canvas.style.zIndex = '200'
     mapa.getPanes().overlayPane.appendChild(canvas)
 
     const indice = new Map(celulas.map((c) => [c.chave, c]))
@@ -123,7 +137,7 @@ export function CamadaPincel({
       const { i, j } = indicesDaCelula(evento.latlng.lat, evento.latlng.lng, resolucaoM)
       const celula = indice.get(`${i}:${j}`)
       if (celula) {
-        dica.setLatLng(evento.latlng).setContent(descricao(celula, camada))
+        dica.setLatLng(evento.latlng).setContent(descricao(celula, camada, exibirOrigens))
         if (!mapa.hasLayer(dica)) dica.addTo(mapa)
       } else if (mapa.hasLayer(dica)) {
         dica.remove()
@@ -156,7 +170,7 @@ export function CamadaPincel({
       dica.remove()
       canvas.remove()
     }
-  }, [mapa, celulas, resolucaoM, camada])
+  }, [mapa, celulas, resolucaoM, camada, exibirOrigens])
 
   return null
 }

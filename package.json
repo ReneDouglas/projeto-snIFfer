@@ -13,8 +13,10 @@
     "keystore": "node scripts/keystore.mjs",
     "android:test": "node scripts/gradle.mjs testDebugUnitTest",
     "android:clean": "node scripts/gradle.mjs clean",
+    "dados:publicos": "vite-node scripts/campanha-publica.ts",
     "web:dev": "npm run dev --workspace web",
-    "web:build": "npm run build --workspace web"
+    "web:build": "npm run build --workspace web",
+    "web:build:public": "npm run dados:publicos && npm run build:public --workspace web"
   },
   "engines": {
     "node": ">=20"
